@@ -202,6 +202,12 @@ object VehicleOverlayConfig {
 
     fun isShowNet(context: Context): Boolean = prefs(context).getBoolean("show_net", true)
     fun setShowNet(context: Context, value: Boolean) = prefs(context).edit().putBoolean("show_net", value).apply()
+
+    fun isShowTurnSignals(context: Context): Boolean = prefs(context).getBoolean("show_turn_signals", true)
+    fun setShowTurnSignals(context: Context, value: Boolean) = prefs(context).edit().putBoolean("show_turn_signals", value).apply()
+
+    fun isShowHeadlight(context: Context): Boolean = prefs(context).getBoolean("show_headlight", true)
+    fun setShowHeadlight(context: Context, value: Boolean) = prefs(context).edit().putBoolean("show_headlight", value).apply()
     fun setShowRadarAlert(context: Context, value: Boolean) = prefs(context).edit().putBoolean("show_radar_alert", value).apply()
 
     fun isShowTpmsDeltaAlert(context: Context): Boolean = prefs(context).getBoolean("show_tpms_delta_alert", true)

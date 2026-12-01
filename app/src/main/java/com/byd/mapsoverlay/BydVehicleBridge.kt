@@ -78,6 +78,10 @@ class BydVehicleBridge(
     @Volatile var daemonMobBytes: Long = -1L
     @Volatile var daemonWifiBytes: Long = -1L
     @Volatile var daemonCpuPct: Int = -1
+    @Volatile var isLeftTurnOn: Boolean = false
+    @Volatile var isRightTurnOn: Boolean = false
+    @Volatile var headLightState: Int = 0
+    @Volatile var autoLightState: Int = 0
         private set
     var tpmsFlKpa: Int = 0
         private set
@@ -422,6 +426,10 @@ class BydVehicleBridge(
                 if (wifiB >= 0L) daemonWifiBytes = wifiB
                 val cpuP = json.optInt("cpuPct", -1)
                 if (cpuP >= 0) daemonCpuPct = cpuP
+                isLeftTurnOn = json.optBoolean("leftTurn", false)
+                isRightTurnOn = json.optBoolean("rightTurn", false)
+                headLightState = json.optInt("headLightState", 0)
+                autoLightState = json.optInt("autoLightState", 0)
                 val instKw = json.optDouble("instantElecConKw", -999.0)
 
                 var changed = false

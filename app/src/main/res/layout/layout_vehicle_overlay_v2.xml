@@ -12,6 +12,31 @@
     android:paddingBottom="4dp"
     android:elevation="8dp">
 
+    <!-- ไฟเลี้ยวซ้าย (Left Turn Signal) -->
+    <TextView
+        android:id="@+id/tv_v2_turn_left"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="◀"
+        android:textColor="#00E676"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingEnd="6dp"
+        android:visibility="gone" />
+
+    <!-- สถานะไฟหน้า / AUTO (Headlight) -->
+    <TextView
+        android:id="@+id/tv_v2_headlight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="💡A"
+        android:textColor="#69F0AE"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:paddingEnd="6dp"
+        android:singleLine="true"
+        android:visibility="gone" />
+
     <!-- จุดจับลาก (Drag Handle) -->
     <TextView
         android:id="@+id/tv_drag_handle"
@@ -674,5 +699,17 @@
             android:textColor="#90A4AE"
             android:textSize="12sp" />
     </LinearLayout>
+
+    <!-- ไฟเลี้ยวขวา (Right Turn Signal) -->
+    <TextView
+        android:id="@+id/tv_v2_turn_right"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="▶"
+        android:textColor="#00E676"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingStart="6dp"
+        android:visibility="gone" />
 
 </LinearLayout>

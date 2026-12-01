@@ -1034,6 +1034,12 @@ class MainActivity : AppCompatActivity() {
         addToggle("📶 แสดงปริมาณเน็ต (Cellular / Wi-Fi)", VehicleOverlayConfig.isShowNet(this)) {
             VehicleOverlayConfig.setShowNet(this, it)
         }
+        addToggle("◀▶ แสดงไฟเลี้ยว ซ้าย-ขวา", VehicleOverlayConfig.isShowTurnSignals(this)) {
+            VehicleOverlayConfig.setShowTurnSignals(this, it)
+        }
+        addToggle("💡 แสดงสถานะไฟหน้า / AUTO", VehicleOverlayConfig.isShowHeadlight(this)) {
+            VehicleOverlayConfig.setShowHeadlight(this, it)
+        }
     }
 
     override fun onDestroy() {

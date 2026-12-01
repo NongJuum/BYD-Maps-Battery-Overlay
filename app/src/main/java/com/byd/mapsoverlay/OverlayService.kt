@@ -53,6 +53,9 @@ class OverlayService : Service() {
     private var tvTpms: TextView? = null
     private var tvOdo: TextView? = null
     private var tvCpuRam: TextView? = null
+    private var tvTurnLeft: TextView? = null
+    private var tvTurnRight: TextView? = null
+    private var tvHeadlight: TextView? = null
     private var tvGear: TextView? = null
     private var tvSpeed: TextView? = null
     private var viewSocBar: MiniBatteryView? = null
@@ -323,6 +326,9 @@ class OverlayService : Service() {
         tvTpms = v.findViewById(R.id.tv_v2_tpms)
         tvOdo = v.findViewById(R.id.tv_v2_odo)
         tvCpuRam = v.findViewById(R.id.tv_v2_cpu_ram)
+        tvTurnLeft = v.findViewById(R.id.tv_v2_turn_left)
+        tvTurnRight = v.findViewById(R.id.tv_v2_turn_right)
+        tvHeadlight = v.findViewById(R.id.tv_v2_headlight)
         tvGear = v.findViewById(R.id.tv_v2_gear)
         tvSpeed = v.findViewById(R.id.tv_v2_speed)
         viewSocBar = v.findViewById(R.id.view_v2_soc_bar)
@@ -1071,6 +1077,39 @@ class OverlayService : Service() {
             sysParts.add("📱 $cellDataStr · 📶 $wifiDataStr")
         }
         tvCpuRam?.text = sysParts.joinToString(" · ")
+
+        // Turn signals (◀ Left / ▶ Right)
+        val showTurns = VehicleOverlayConfig.isShowTurnSignals(this)
+        tvTurnLeft?.visibility = if (showTurns && bydBridge.isLeftTurnOn) View.VISIBLE else View.GONE
+        tvTurnRight?.visibility = if (showTurns && bydBridge.isRightTurnOn) View.VISIBLE else View.GONE
+
+        // Headlight / AUTO indicator
+        if (VehicleOverlayConfig.isShowHeadlight(this)) {
+            val autoOn = bydBridge.autoLightState == 1 || bydBridge.autoLightState == 2
+            val headOn = bydBridge.headLightState > 0
+            when {
+                autoOn && headOn -> {
+                    tvHeadlight?.text = "💡AUTO"
+                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#69F0AE"))
+                    tvHeadlight?.visibility = View.VISIBLE
+                }
+                autoOn -> {
+                    tvHeadlight?.text = "AUTO"
+                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#80CBC4"))
+                    tvHeadlight?.visibility = View.VISIBLE
+                }
+                headOn -> {
+                    tvHeadlight?.text = "💡ON"
+                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#FFD54F"))
+                    tvHeadlight?.visibility = View.VISIBLE
+                }
+                else -> {
+                    tvHeadlight?.visibility = View.GONE
+                }
+            }
+        } else {
+            tvHeadlight?.visibility = View.GONE
+        }
         val gearStr = bydBridge.currentGear
         if (gearStr != lastGearStr) {
             lastGearStr = gearStr

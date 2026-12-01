@@ -58,6 +58,8 @@ public final class BydTelemetryDaemon {
     private static volatile boolean fastRightDanger = false;
     private static volatile int fastTurnFlashState = 0;
     private static volatile int fastTurnLightState = 0;
+    private static volatile int fastHeadLightState = 0;
+    private static volatile int fastAutoLightState = 0;
     private static volatile int fastDoubleFlashState = 0;
     private static volatile int fastClusterBuzzleState = 0;
     private static volatile int fastClusterDashboardAlarm = 0;
@@ -315,6 +317,10 @@ public final class BydTelemetryDaemon {
 
                 Integer turnLight = integer(light, "getTurnLightState");
                 if (turnLight != null) fastTurnLightState = turnLight;
+                Integer headLight = integer(light, "getHeadLightState");
+                if (headLight != null) fastHeadLightState = headLight;
+                Integer autoLight = integer(light, "getAutoLightState");
+                if (autoLight != null) fastAutoLightState = autoLight;
 
                 Integer doubleFlash = integer(light, "getDoubleFlashLightState");
                 if (doubleFlash != null) fastDoubleFlashState = doubleFlash;
@@ -1022,6 +1028,10 @@ public final class BydTelemetryDaemon {
                 data.put("bsdState", fastBsdState);
                 data.put("turnFlashState", fastTurnFlashState);
                 data.put("turnLightState", fastTurnLightState);
+                data.put("leftTurn", fastLeftTurn);
+                data.put("rightTurn", fastRightTurn);
+                data.put("headLightState", fastHeadLightState);
+                data.put("autoLightState", fastAutoLightState);
                 data.put("clusterBuzzleState", fastClusterBuzzleState);
                 data.put("clusterDashboardAlarm", fastClusterDashboardAlarm);
                 data.put("clusterSoundFreq", fastClusterSoundFreq);
