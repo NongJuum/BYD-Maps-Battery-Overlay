@@ -888,7 +888,7 @@ class OverlayService : Service() {
         // In Stock Bar mode, reserve ~280px for BYD's left clock and right OEM status icons.
         if (rootLayout != null && rootLayout.orientation == LinearLayout.HORIZONTAL) {
             rootLayout.post {
-                val reservePx = if (isStockBar) 280 else 32
+                val reservePx = if (isStockBar) 48 else 24
                 val availableWidth = (resources.displayMetrics.widthPixels - reservePx).coerceAtLeast(900)
                 var measuredContentWidth = rootLayout.paddingLeft + rootLayout.paddingRight
                 for (i in 0 until rootLayout.childCount) {
