@@ -849,7 +849,7 @@ class OverlayService : Service() {
             val statusSp = (if (isStockBar) 12.5f else 11.0f) * effectiveScale
             val clockSp = (if (isStockBar) 15.0f else 13.0f) * effectiveScale
             val dateSp = (if (isStockBar) 11.5f else 10.0f) * effectiveScale
-            val turnSp = (if (isStockBar) 16.0f else 14.0f) * effectiveScale
+            val turnSp = (if (isStockBar) 24.0f else 20.0f) * effectiveScale
 
             fun scaleViewsRecursively(v: View) {
                 when (v) {
