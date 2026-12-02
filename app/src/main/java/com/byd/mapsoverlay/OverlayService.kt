@@ -848,11 +848,12 @@ class OverlayService : Service() {
         )
 
         fun applyFontSizes(effectiveScale: Float) {
-            val baseSp = (if (isStockBar) 16.5f else 13.5f) * effectiveScale
+            val baseSp = (if (isStockBar) 14.0f else 12.0f) * effectiveScale
             val labelSp = (if (isStockBar) 9.5f else 8.5f) * effectiveScale
-            val statusSp = (if (isStockBar) 13.0f else 11.0f) * effectiveScale
+            val statusSp = (if (isStockBar) 12.5f else 11.0f) * effectiveScale
             val clockSp = (if (isStockBar) 15.0f else 13.0f) * effectiveScale
             val dateSp = (if (isStockBar) 11.5f else 10.0f) * effectiveScale
+            val turnSp = (if (isStockBar) 16.0f else 14.0f) * effectiveScale
 
             fun scaleViewsRecursively(v: View) {
                 when (v) {
@@ -860,6 +861,7 @@ class OverlayService : Service() {
                         when {
                             allTv.contains(v) -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSp)
                             statusTv.contains(v) -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, statusSp)
+                            v.id == R.id.tv_v2_turn_left || v.id == R.id.tv_v2_turn_right -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, turnSp)
                             v.id == R.id.tc_stock_clock -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, clockSp)
                             v.id == R.id.tc_stock_date -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, dateSp)
                             else -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, labelSp)
@@ -1295,7 +1297,7 @@ class OverlayService : Service() {
         val userScale = (VehicleOverlayConfig.getScale(this) / 100f).coerceIn(0.7f, 2.0f)
         val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
         val labelSp = (if (isStockBar) 9.5f else 8.5f) * userScale
-        val valSp = (if (isStockBar) 16.5f else 13.5f) * userScale
+        val valSp = (if (isStockBar) 14.0f else 12.0f) * userScale
         val gapPx = (16 * density).toInt()
 
         // Reuse existing stack views (index 0 is hidden tv_v2_cpu_ram)
