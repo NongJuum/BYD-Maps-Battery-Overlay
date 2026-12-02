@@ -845,7 +845,7 @@ class OverlayService : Service() {
 
         fun applyFontSizes(effectiveScale: Float) {
             val baseSp = (if (isStockBar) 14.0f else 12.0f) * effectiveScale
-            val labelSp = (if (isStockBar) 9.5f else 8.5f) * effectiveScale
+            val labelSp = (if (isStockBar) 11.0f else 9.5f) * effectiveScale
             val statusSp = (if (isStockBar) 12.5f else 11.0f) * effectiveScale
             val clockSp = (if (isStockBar) 15.0f else 13.0f) * effectiveScale
             val dateSp = (if (isStockBar) 11.5f else 10.0f) * effectiveScale
@@ -1296,7 +1296,7 @@ class OverlayService : Service() {
         val density = resources.displayMetrics.density
         val userScale = (VehicleOverlayConfig.getScale(this) / 100f).coerceIn(0.7f, 2.0f)
         val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
-        val labelSp = (if (isStockBar) 9.5f else 8.5f) * userScale
+        val labelSp = (if (isStockBar) 11.0f else 9.5f) * userScale
         val valSp = (if (isStockBar) 14.0f else 12.0f) * userScale
         val gapPx = (16 * density).toInt()
 
