@@ -615,7 +615,7 @@ class OverlayService : Service() {
         val showWifi = VehicleOverlayConfig.isShowWifi(this)
         val showGps = VehicleOverlayConfig.isShowGps(this)
         val showCamera = VehicleOverlayConfig.isShowCameraDvr(this)
-        val showBt = VehicleOverlayConfig.isShowBluetooth(this) && !VehicleOverlayConfig.isStockBarMode(this)
+        val showBt = VehicleOverlayConfig.isShowBluetooth(this)
 
         containerStatusSim?.visibility = if (showSim) View.VISIBLE else View.GONE
         containerStatusWifi?.visibility = if (showWifi) View.VISIBLE else View.GONE
@@ -766,13 +766,9 @@ class OverlayService : Service() {
 
         if (isStockBar) {
             dragHandle?.visibility = View.GONE
-            // เว้นซ้ายขวาให้แถบเดิมของรถ: ซ่อนนาฬิกาและไอคอนที่ซ้ำกับของเดิม (BT/Wi-Fi/4G)
             containerStockClock?.visibility = View.GONE
             spacerStockLeft?.visibility = View.GONE
             spacerStockRight?.visibility = View.GONE
-            containerStatusBt?.visibility = View.GONE
-            containerStatusWifi?.visibility = View.GONE
-            containerStatusSim?.visibility = View.GONE
 
             // Clean borderless OEM spacing for DVR & GPS
             val statusMargin = (12 * resources.displayMetrics.density).toInt()
@@ -1385,7 +1381,7 @@ class OverlayService : Service() {
             tvStatusCamera?.setTextColor(android.graphics.Color.parseColor("#90A4AE"))
         }
 
-        val showBt = VehicleOverlayConfig.isShowBluetooth(this) && !VehicleOverlayConfig.isStockBarMode(this)
+        val showBt = VehicleOverlayConfig.isShowBluetooth(this)
         if (showBt) {
             containerStatusBt?.visibility = View.VISIBLE
             val btTint = when {
