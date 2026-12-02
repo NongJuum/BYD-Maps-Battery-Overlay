@@ -1110,9 +1110,13 @@ class OverlayService : Service() {
             val icon = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_headlight_low)?.mutate()
             if (icon != null) {
                 androidx.core.graphics.drawable.DrawableCompat.setTint(icon, tint)
-                val sz = (18 * resources.displayMetrics.density).toInt()
+                val sz = ((if (autoOn) 16 else 20) * resources.displayMetrics.density).toInt()
                 icon.setBounds(0, 0, sz, sz)
-                tvHeadlight?.setCompoundDrawables(null, icon, null, null)
+                if (autoOn) {
+                    tvHeadlight?.setCompoundDrawables(null, icon, null, null)
+                } else {
+                    tvHeadlight?.setCompoundDrawables(icon, null, null, null)
+                }
             }
             tvHeadlight?.text = if (autoOn) "AUTO" else ""
             tvHeadlight?.setTextColor(tint)
@@ -1330,11 +1334,75 @@ class OverlayService : Service() {
             val col = container.getChildAt(i + 1) as? LinearLayout ?: continue
             val lbl = col.getChildAt(0) as? TextView ?: continue
             val v = col.getChildAt(1) as? TextView ?: continue
+            val isNet = items[i].first == "CELL" || items[i].first == "WIFI"
             lbl.text = items[i].first
-            lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, labelSp)
+            lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) labelSp * 0.9f else labelSp)
             v.text = items[i].second
-            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, valSp)
+            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) valSp * 0.80f else valSp)
         }
+    }
+
+    private fun buildSignalBarsDrawable(level: Int, active: Boolean, sizePx: Int): android.graphics.drawable.Drawable {
+        return object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun draw(canvas: android.graphics.Canvas) {
+                val w = bounds.width().toFloat()
+                val h = bounds.height().toFloat()
+                val barW = w * 0.17f
+                val gap = (w - barW * 4f) / 3f
+                val activeColor = android.graphics.Color.parseColor("#ECEFF1")
+                val dimColor = android.graphics.Color.parseColor("#40FFFFFF")
+                for (i in 0 until 4) {
+                    val frac = 0.28f + i * 0.24f
+                    val barH = h * frac
+                    val left = bounds.left + i * (barW + gap)
+                    val top = bounds.bottom - barH
+                    paint.color = if (active && level >= i + 1) activeColor else dimColor
+                    canvas.drawRoundRect(left, top, left + barW, bounds.bottom.toFloat(), barW * 0.35f, barW * 0.35f, paint)
+                }
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth(): Int = sizePx
+            override fun getIntrinsicHeight(): Int = sizePx
+        }.apply { setBounds(0, 0, sizePx, sizePx) }
+    }
+
+    private fun buildWifiArcsDrawable(level: Int, connected: Boolean, sizePx: Int): android.graphics.drawable.Drawable {
+        return object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun draw(canvas: android.graphics.Canvas) {
+                val cx = bounds.exactCenterX()
+                val cy = bounds.bottom - bounds.height() * 0.14f
+                val maxR = bounds.height() * 0.78f
+                val activeColor = android.graphics.Color.parseColor("#ECEFF1")
+                val dimColor = android.graphics.Color.parseColor("#40FFFFFF")
+
+                // Bottom dot (level >= 1)
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = if (connected && level >= 1) activeColor else dimColor
+                canvas.drawCircle(cx, cy, bounds.height() * 0.10f, paint)
+
+                // 3 signal arcs (levels 2, 3, 4)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                paint.strokeWidth = bounds.height() * 0.12f
+                val radii = floatArrayOf(maxR * 0.42f, maxR * 0.71f, maxR)
+                for (i in radii.indices) {
+                    val r = radii[i]
+                    paint.color = if (connected && level >= i + 2) activeColor else dimColor
+                    canvas.drawArc(cx - r, cy - r, cx + r, cy + r, 225f, 90f, false, paint)
+                }
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth(): Int = sizePx
+            override fun getIntrinsicHeight(): Int = sizePx
+        }.apply { setBounds(0, 0, sizePx, sizePx) }
     }
 
     private fun setStatusIcon(tv: TextView?, drawableRes: Int, tintColor: Int) {
@@ -1350,16 +1418,12 @@ class OverlayService : Service() {
     }
 
     private fun updateSystemStatusUi(status: SystemStatusManager.StatusData) {
-        setStatusIcon(
-            tvStatusSim,
-            R.drawable.ic_status_cell,
-            if (status.isSimActive) android.graphics.Color.parseColor("#ECEFF1") else android.graphics.Color.parseColor("#546E7A")
-        )
-        setStatusIcon(
-            tvStatusWifi,
-            R.drawable.ic_status_wifi,
-            if (status.isWifiConnected) android.graphics.Color.parseColor("#ECEFF1") else android.graphics.Color.parseColor("#546E7A")
-        )
+        val iconPx = (15 * resources.displayMetrics.density).toInt()
+        tvStatusSim?.text = ""
+        tvStatusSim?.setCompoundDrawables(buildSignalBarsDrawable(status.simLevel, status.isSimActive, iconPx), null, null, null)
+
+        tvStatusWifi?.text = ""
+        tvStatusWifi?.setCompoundDrawables(buildWifiArcsDrawable(status.wifiLevel, status.isWifiConnected, iconPx), null, null, null)
         
         tvStatusGps?.text = status.gpsText
         tvStatusGps?.setTextColor(
