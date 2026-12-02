@@ -254,11 +254,11 @@ class SystemStatusManager(
                 3
             }
             val bars = when (simLevel) {
-                4 -> "▂▄▆█"
-                3 -> "▂▄▆_"
-                2 -> "▂▄__"
-                1 -> "▂___"
-                else -> "____"
+                4 -> "●●●●"
+                3 -> "●●●○"
+                2 -> "●●○○"
+                1 -> "●○○○"
+                else -> "○○○○"
             }
             simText = "4G $bars"
         }
@@ -276,16 +276,21 @@ class SystemStatusManager(
         var wifiLevel = 0
 
         try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val isWifiTransport = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+
             val info: WifiInfo? = wm?.connectionInfo
-            if (info != null && info.networkId != -1) {
+            val hasRssi = info != null && info.rssi in -99..-1
+            if (isWifiTransport || (info != null && (info.networkId != -1 || hasRssi))) {
                 wifiConnected = true
-                wifiLevel = WifiManager.calculateSignalLevel(info.rssi, 5)
+                wifiLevel = if (hasRssi) WifiManager.calculateSignalLevel(info!!.rssi, 5) else 4
                 val bars = when (wifiLevel) {
-                    4 -> "▂▄▆█"
-                    3 -> "▂▄▆_"
-                    2 -> "▂▄__"
-                    1 -> "▂___"
-                    else -> "____"
+                    4 -> "●●●●"
+                    3 -> "●●●○"
+                    2 -> "●●○○"
+                    1 -> "●○○○"
+                    else -> "○○○○"
                 }
                 wifiText = "Wi-Fi $bars"
             } else {
