@@ -848,11 +848,11 @@ class OverlayService : Service() {
         )
 
         fun applyFontSizes(effectiveScale: Float) {
-            val baseSp = (if (isStockBar) 13.0f else 11.5f) * effectiveScale
-            val labelSp = (if (isStockBar) 8.5f else 8.0f) * effectiveScale
-            val statusSp = (if (isStockBar) 12.0f else 10.5f) * effectiveScale
-            val clockSp = (if (isStockBar) 14.5f else 13.0f) * effectiveScale
-            val dateSp = (if (isStockBar) 11.0f else 10.0f) * effectiveScale
+            val baseSp = (if (isStockBar) 16.5f else 13.5f) * effectiveScale
+            val labelSp = (if (isStockBar) 9.5f else 8.5f) * effectiveScale
+            val statusSp = (if (isStockBar) 13.0f else 11.0f) * effectiveScale
+            val clockSp = (if (isStockBar) 15.0f else 13.0f) * effectiveScale
+            val dateSp = (if (isStockBar) 11.5f else 10.0f) * effectiveScale
 
             fun scaleViewsRecursively(v: View) {
                 when (v) {
@@ -959,7 +959,7 @@ class OverlayService : Service() {
             !hasHvTemp -> "🌡️ "
             hvTempVal >= 45.0 -> "🔥 "
             hvTempVal < 15.0 -> "❄️ "
-            else -> "🌡️ "
+            else -> ""
         }
         val hvDeltaT = if (VehicleOverlayConfig.isShowHvDeltaT(this) && bydBridge.hvBattTempMaxC > 0.0 && bydBridge.hvBattTempMinC > 0.0) {
             Math.round(bydBridge.hvBattTempMaxC - bydBridge.hvBattTempMinC).toInt().coerceAtLeast(0)
@@ -1098,29 +1098,26 @@ class OverlayService : Service() {
             tvTurnRight?.visibility = View.GONE
         }
 
-        // Headlight / AUTO indicator
+        // Headlight / AUTO indicator (automotive icon on top, optional AUTO label below)
         if (VehicleOverlayConfig.isShowHeadlight(this)) {
             val autoOn = bydBridge.autoLightState == 1 || bydBridge.autoLightState == 2
             val headOn = bydBridge.headLightState > 0
             tvHeadlight?.visibility = View.VISIBLE
-            when {
-                autoOn && headOn -> {
-                    tvHeadlight?.text = "💡AUTO"
-                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#69F0AE"))
-                }
-                autoOn -> {
-                    tvHeadlight?.text = "AUTO"
-                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#80CBC4"))
-                }
-                headOn -> {
-                    tvHeadlight?.text = "💡ON"
-                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#FFD54F"))
-                }
-                else -> {
-                    tvHeadlight?.text = "💡"
-                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#4DFFFFFF"))
-                }
+            val tint = when {
+                autoOn && headOn -> android.graphics.Color.parseColor("#69F0AE")
+                autoOn -> android.graphics.Color.parseColor("#80CBC4")
+                headOn -> android.graphics.Color.parseColor("#FFD54F")
+                else -> android.graphics.Color.parseColor("#4DFFFFFF")
             }
+            val icon = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_headlight_low)?.mutate()
+            if (icon != null) {
+                androidx.core.graphics.drawable.DrawableCompat.setTint(icon, tint)
+                val sz = (18 * resources.displayMetrics.density).toInt()
+                icon.setBounds(0, 0, sz, sz)
+                tvHeadlight?.setCompoundDrawables(null, icon, null, null)
+            }
+            tvHeadlight?.text = if (autoOn) "AUTO" else ""
+            tvHeadlight?.setTextColor(tint)
         } else {
             tvHeadlight?.visibility = View.GONE
         }
@@ -1297,9 +1294,9 @@ class OverlayService : Service() {
         val density = resources.displayMetrics.density
         val userScale = (VehicleOverlayConfig.getScale(this) / 100f).coerceIn(0.7f, 2.0f)
         val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
-        val labelSp = (if (isStockBar) 8.5f else 8.0f) * userScale
-        val valSp = (if (isStockBar) 13.0f else 11.5f) * userScale
-        val gapPx = (7 * density).toInt()
+        val labelSp = (if (isStockBar) 9.5f else 8.5f) * userScale
+        val valSp = (if (isStockBar) 16.5f else 13.5f) * userScale
+        val gapPx = (16 * density).toInt()
 
         // Reuse existing stack views (index 0 is hidden tv_v2_cpu_ram)
         val existingCount = (container.childCount - 1).coerceAtLeast(0)
@@ -1308,7 +1305,7 @@ class OverlayService : Service() {
             for (i in items.indices) {
                 val col = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
+                    gravity = Gravity.START
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
