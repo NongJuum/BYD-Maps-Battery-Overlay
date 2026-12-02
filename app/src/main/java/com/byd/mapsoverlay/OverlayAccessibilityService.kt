@@ -15,8 +15,11 @@ class OverlayAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         try {
+            AutoPermissionHelper.ensurePermissionsDirectNoAdb(this)
             AutoPermissionHelper.ensureTelemetryDaemon(this)
-            val intent = Intent(this, OverlayService::class.java)
+            val intent = Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_UPDATE_CONFIG
+            }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 startForegroundService(intent)
             } else {

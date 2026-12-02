@@ -27,8 +27,11 @@ object AutoPermissionHelper {
     private const val DAEMON_PORT = 19890
     private const val DAEMON_NAME = "bydtelemetry"
     private const val DAEMON_CLASS = "com.byd.mapsoverlay.BydTelemetryDaemon"
-    private const val REQUIRED_DAEMON_VERSION = 8
+    private const val REQUIRED_DAEMON_VERSION = 9
     private const val RETRY_INTERVAL_MS = 60_000L
+    private const val KINEX_PKG = "com.lexwah.kinex"
+    private const val KINEX_ACC_SVC = "com.lexwah.kinex/com.lexwah.kinex.services.KinexFullscreenAccessibilityService"
+    private const val KINEX_NOTIF_SVC = "com.lexwah.kinex/com.lexwah.kinex.listeners.KinexMediaNotificationListener"
 
     private val launchInFlight = AtomicBoolean(false)
     @Volatile private var lastLaunchAttemptMs = -RETRY_INTERVAL_MS
@@ -37,19 +40,156 @@ object AutoPermissionHelper {
     @Volatile private var lastImmersiveAttemptMs = -5_000L
     private val adbLock = Any()
 
+    private fun isPackageInstalled(context: Context, pkg: String): Boolean {
+        return try {
+            context.packageManager.getPackageInfo(pkg, 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun normalizeComponent(entry: String): String {
+        val slash = entry.indexOf('/')
+        if (slash <= 0) return entry
+        val pkg = entry.substring(0, slash)
+        val cls = entry.substring(slash + 1)
+        return if (cls.startsWith(".")) "$pkg/$pkg$cls" else entry
+    }
+
+    private fun mergeColonSetting(
+        current: String?,
+        context: Context,
+        requiredBeforeSelf: String?,
+        requiredSelf: String
+    ): String {
+        val seen = LinkedHashSet<String>()
+        if (!current.isNullOrBlank() && current != "null") {
+            for (raw in current.split(':')) {
+                val item = raw.trim()
+                if (item.isEmpty()) continue
+                val norm = normalizeComponent(item)
+                val pkg = norm.substringBefore('/')
+                if (pkg.isNotEmpty() && isPackageInstalled(context, pkg)) {
+                    seen.add(norm)
+                }
+            }
+        }
+        if (requiredBeforeSelf != null) {
+            seen.remove(requiredSelf)
+            seen.add(requiredBeforeSelf)
+        }
+        seen.add(requiredSelf)
+        return seen.joinToString(":")
+    }
+
+    private fun mergeCommaWhitelist(current: String?, pkgs: List<String>): String {
+        val seen = LinkedHashSet<String>()
+        if (!current.isNullOrBlank() && current != "null") {
+            current.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { seen.add(it) }
+        }
+        pkgs.forEach { seen.add(it) }
+        return seen.joinToString(",")
+    }
+
+    /**
+     * Restores Accessibility, NotificationListener, and BYD sleep whitelists in 0ms
+     * using WRITE_SECURE_SETTINGS without requiring ADB port 5555 to be open.
+     */
+    fun ensurePermissionsDirectNoAdb(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        if (appContext.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
+        return try {
+            val cr = appContext.contentResolver
+            val pkg = appContext.packageName
+            val kinexInstalled = isPackageInstalled(appContext, KINEX_PKG)
+
+            val curAcc = Settings.Secure.getString(cr, "enabled_accessibility_services")
+            val nextAcc = mergeColonSetting(
+                curAcc,
+                appContext,
+                if (kinexInstalled) KINEX_ACC_SVC else null,
+                "$pkg/com.byd.mapsoverlay.OverlayAccessibilityService"
+            )
+            if (nextAcc != curAcc) {
+                Settings.Secure.putString(cr, "enabled_accessibility_services", nextAcc)
+            }
+            Settings.Secure.putInt(cr, "accessibility_enabled", 1)
+
+            val curNotif = Settings.Secure.getString(cr, "enabled_notification_listeners")
+            val nextNotif = mergeColonSetting(
+                curNotif,
+                appContext,
+                if (kinexInstalled) KINEX_NOTIF_SVC else null,
+                "$pkg/com.byd.mapsoverlay.MapsNotificationListener"
+            )
+            if (nextNotif != curNotif) {
+                Settings.Secure.putString(cr, "enabled_notification_listeners", nextNotif)
+            }
+
+            val wlPkgs = if (kinexInstalled) listOf(pkg, KINEX_PKG) else listOf(pkg)
+            val curGlobalSsc = Settings.Global.getString(cr, "ssc_whitelist")
+            val nextGlobalSsc = mergeCommaWhitelist(curGlobalSsc, wlPkgs)
+            if (nextGlobalSsc != curGlobalSsc) {
+                Settings.Global.putString(cr, "ssc_whitelist", nextGlobalSsc)
+            }
+            val curSecureSsc = Settings.Secure.getString(cr, "ssc_whitelist")
+            val nextSecureSsc = mergeCommaWhitelist(curSecureSsc, wlPkgs)
+            if (nextSecureSsc != curSecureSsc) {
+                Settings.Secure.putString(cr, "ssc_whitelist", nextSecureSsc)
+            }
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "ensurePermissionsDirectNoAdb failed: ${t.message}")
+            false
+        }
+    }
+
+    private fun isLocalAdbPortOpen(): Boolean {
+        return try {
+            Socket().use { it.connect(InetSocketAddress(ADB_HOST, ADB_PORT), 1_000) }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun reloadDaemonViaHttp(): Boolean {
+        return try {
+            val conn = java.net.URL("http://127.0.0.1:$DAEMON_PORT/reload").openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 800
+            conn.readTimeout = 1500
+            conn.requestMethod = "GET"
+            val code = try { conn.responseCode } finally { conn.disconnect() }
+            if (code != 200) return false
+            for (i in 0 until 6) {
+                Thread.sleep(400L)
+                if (isTelemetryDaemonReachable()) return true
+            }
+            false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /** Safe to call repeatedly on any thread. Retry failed starts with backoff. */
     fun ensureTelemetryDaemon(context: Context) {
+        val appContext = context.applicationContext ?: context
+        ensurePermissionsDirectNoAdb(appContext)
         val now = SystemClock.elapsedRealtime()
         if (now - lastLaunchAttemptMs < RETRY_INTERVAL_MS) return
         if (!launchInFlight.compareAndSet(false, true)) return
         lastLaunchAttemptMs = now
 
-        val appContext = context.applicationContext ?: context
         Thread({
             try {
                 if (isTelemetryDaemonReachable()) return@Thread
+                if (reloadDaemonViaHttp()) return@Thread
+                if (!isLocalAdbPortOpen()) return@Thread
                 // Wait briefly on wake/boot to avoid colliding with other local ADB clients (Kinex/Overdrive)
-                Thread.sleep(3_500L)
+                Thread.sleep(2_000L)
                 if (isTelemetryDaemonReachable()) return@Thread
                 Log.i(TAG, "Starting BYD telemetry daemon through local ADB")
                 val started = synchronized(adbLock) {
@@ -97,75 +237,32 @@ object AutoPermissionHelper {
     }
 
     private fun launchTelemetryDaemon(context: Context): Boolean {
+        if (!isLocalAdbPortOpen()) return false
         val keyPair = loadOrCreateAdbKeyPair(context)
 
         return try {
             val targetPkg = context.packageName
-            // Dadb 1.2.8 provides bounded connect and socket timeouts.
-            Dadb.create(ADB_HOST, ADB_PORT, keyPair, 2_000, 5_000).use { adb ->
-                if (!adb.supportsFeature("shell_v2")) {
-                    Log.w(TAG, "adbd did not advertise shell_v2; using available shell transport")
-                }
-
+            Dadb.create(ADB_HOST, ADB_PORT, keyPair, 3_000, 30_000).use { adb ->
                 val command = """
-                    for PERMISSION in \
-                      BYDAUTO_STATISTIC_COMMON BYDAUTO_STATISTIC_GET BYDAUTO_STATISTIC_SET \
-                      BYDAUTO_INSTRUMENT_COMMON BYDAUTO_INSTRUMENT_GET BYDAUTO_INSTRUMENT_SET \
-                      BYDAUTO_POWER_COMMON BYDAUTO_POWER_GET BYDAUTO_POWER_SET \
-                      BYDAUTO_ENERGY_COMMON BYDAUTO_ENERGY_GET BYDAUTO_ENERGY_SET \
-                      BYDAUTO_CHARGING_COMMON BYDAUTO_CHARGING_GET BYDAUTO_CHARGING_SET \
-                      BYDAUTO_SPEED_COMMON BYDAUTO_SPEED_GET BYDAUTO_SPEED_SET \
-                      BYDAUTO_BODYWORK_COMMON BYDAUTO_BODYWORK_GET BYDAUTO_BODYWORK_SET \
-                      BYDAUTO_GEARBOX_COMMON BYDAUTO_GEARBOX_GET \
-                      BYDAUTO_BMS_COMMON BYDAUTO_BMS_GET \
-                      BYDAUTO_OTA_COMMON BYDAUTO_OTA_GET \
-                      BYDAUTO_SETTING_COMMON BYDAUTO_SETTING_GET \
-                      BYDAUTO_AC_COMMON BYDAUTO_AC_GET BYDAUTO_AC_SET \
-                      BYDAUTO_SENSOR_COMMON BYDAUTO_SENSOR_GET BYDAUTO_SENSOR_SET \
-                      BYDAUTO_ADAS_COMMON BYDAUTO_ADAS_GET \
-                      BYDAUTO_RADAR_COMMON BYDAUTO_RADAR_GET \
-                      BYDAUTO_AUDIO_COMMON BYDAUTO_AUDIO_GET \
-                      BYDAUTO_LIGHT_COMMON BYDAUTO_LIGHT_GET \
-                      BYDAUTO_REMINDER_COMMON BYDAUTO_REMINDER_GET \
-                      BYDAUTO_TYRE_COMMON BYDAUTO_TYRE_GET \
-                      READ_PHONE_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA \
-                      BYD DEVICE_ACC DEVICE_POWER ACCESS_APPOPSDATA; do
-                      pm grant $targetPkg android.permission.${'$'}PERMISSION >/dev/null 2>&1 || true
-                    done
-                    pm grant $targetPkg com.byd.permission.BYDAUTO_COMMON >/dev/null 2>&1 || true
-                    pm grant $targetPkg com.byd.car.server.PROVIDER >/dev/null 2>&1 || true
                     setprop persist.adb.tcp.port 5555 2>/dev/null || true
                     settings put global adb_allowed_connection_time 0 2>/dev/null || true
-                    setprop persist.sys.acc.whitelist '$targetPkg' 2>&1
-                    service call accmodemanager 1 s16 '$targetPkg' 2>/dev/null || true
-                    service call accmodemanager 2 s16 '$targetPkg' 2>/dev/null || true
-                    service call accmodemanager 3 s16 '$targetPkg' 2>/dev/null || true
-                    appops set $targetPkg RUN_IN_BACKGROUND allow 2>/dev/null || true
-                    appops set $targetPkg RUN_ANY_IN_BACKGROUND allow 2>/dev/null || true
-                    appops set $targetPkg START_FOREGROUND allow 2>/dev/null || true
-                    appops set $targetPkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
-                    appops set $targetPkg WAKE_LOCK allow 2>/dev/null || true
-                    cmd appops set $targetPkg AUTO_START allow 2>/dev/null || true
-                    cmd appops set $targetPkg BOOT_COMPLETED allow 2>/dev/null || true
-                    content call --uri content://com.byd.appstartup/whitelist --method add --arg '$targetPkg' 2>/dev/null || true
-                    ACC_SVC="$targetPkg/com.byd.mapsoverlay.OverlayAccessibilityService"
-                    CUR_ACC=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)
-                    case ":${'$'}CUR_ACC:" in
-                      *":${'$'}ACC_SVC:"*) ;;
-                      *)
-                        if [ "${'$'}CUR_ACC" = "null" ] || [ -z "${'$'}CUR_ACC" ]; then
-                          settings put secure enabled_accessibility_services "${'$'}ACC_SVC" 2>/dev/null || true
-                        else
-                          settings put secure enabled_accessibility_services "${'$'}CUR_ACC:${'$'}ACC_SVC" 2>/dev/null || true
-                        fi
-                        ;;
-                    esac
-                    settings put secure accessibility_enabled 1 2>/dev/null || true
-                    dumpsys deviceidle whitelist +$targetPkg 2>/dev/null || true
-                    settings put global byd_data_cache_whitelist $targetPkg 1 2>/dev/null || true
-                    CUR=${'$'}(settings get global ssc_whitelist 2>/dev/null); [ "${'$'}CUR" = null ] && CUR=; case ",${'$'}CUR," in *,$targetPkg,*) ;; *) settings put global ssc_whitelist "${'$'}{CUR:+${'$'}CUR,}$targetPkg" 2>/dev/null;; esac
-                    CUR=${'$'}(settings get secure ssc_whitelist 2>/dev/null); [ "${'$'}CUR" = null ] && CUR=; case ",${'$'}CUR," in *,$targetPkg,*) ;; *) settings put secure ssc_whitelist "${'$'}{CUR:+${'$'}CUR,}$targetPkg" 2>/dev/null;; esac
-                    cmd appops set $targetPkg TOAST_WINDOW allow 2>/dev/null || true
+                    CUR_ACC_WL=${'$'}(getprop persist.sys.acc.whitelist 2>/dev/null)
+                    NEW_WL="$targetPkg,$KINEX_PKG"
+                    if [ ${'$'}{#NEW_WL} -le 91 ]; then setprop persist.sys.acc.whitelist "${'$'}NEW_WL" 2>/dev/null || true; fi
+                    for PKG in $targetPkg $KINEX_PKG; do
+                      if pm path ${'$'}PKG >/dev/null 2>&1; then
+                        service call accmodemanager 1 s16 "${'$'}PKG" 2>/dev/null || true
+                        service call accmodemanager 2 s16 "${'$'}PKG" 2>/dev/null || true
+                        service call accmodemanager 3 s16 "${'$'}PKG" 2>/dev/null || true
+                        appops set ${'$'}PKG RUN_IN_BACKGROUND allow 2>/dev/null || true
+                        appops set ${'$'}PKG RUN_ANY_IN_BACKGROUND allow 2>/dev/null || true
+                        appops set ${'$'}PKG START_FOREGROUND allow 2>/dev/null || true
+                        appops set ${'$'}PKG SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
+                        appops set ${'$'}PKG WAKE_LOCK allow 2>/dev/null || true
+                        dumpsys deviceidle whitelist +${'$'}PKG 2>/dev/null || true
+                        content call --uri content://com.byd.appstartup/whitelist --method add --arg "${'$'}PKG" 2>/dev/null || true
+                      fi
+                    done
                     APK_PATH=$(pm path $targetPkg | sed -n 's/^package://p' | head -n 1)
                     if [ -z "${'$'}APK_PATH" ]; then
                       echo APK_NOT_FOUND
@@ -188,137 +285,103 @@ object AutoPermissionHelper {
 
                 val response = adb.shell(command)
                 val output = response.output
-                Log.i(TAG, "ADB daemon launch exit=${response.exitCode}; output=${output.take(1200)}")
-                response.exitCode == 0 &&
-                    (output.contains("STARTED") || output.contains("ALREADY_RUNNING"))
+                Log.i(TAG, "ADB daemon launch exit=${response.exitCode}; output=${output.take(800)}")
+                response.exitCode == 0 && (output.contains("STARTED") || output.contains("ALREADY_RUNNING"))
             }
         } catch (t: Throwable) {
-            Log.e(
-                TAG,
-                "Local ADB connection to 127.0.0.1:5555 failed. Ensure ADB is enabled and authorize this app's key if prompted.",
-                t
-            )
+            Log.e(TAG, "Local ADB connection to 127.0.0.1:5555 failed", t)
             false
         }
     }
 
-    /**
-     * IVI builds may not implement the standard Android permission-settings
-     * activities. Use the already-authorized local ADB shell to enable the
-     * Maps notification listener and overlay app-op directly, then verify.
-     */
-    /**
-     * IVI firmware may not implement standard Android Settings permission screens.
-     * Configure the Maps listener and overlay through the local ADB shell instead.
-     */
     fun enableMapsAndOverlayAccess(context: Context, onResult: (String) -> Unit) {
         val appContext = context.applicationContext ?: context
         val targetPkg = appContext.packageName
         Thread({
-            val result = try {
-                val keyPair = loadOrCreateAdbKeyPair(appContext)
-                synchronized(adbLock) {
-                    Dadb.create(ADB_HOST, ADB_PORT, keyPair, 5_000, 15_000).use { adb ->
-                    val component = "$targetPkg/com.byd.mapsoverlay.MapsNotificationListener"
-                    val command = """
-                        COMPONENT=$component
-                        cmd notification allow_listener ${'$'}COMPONENT >/dev/null 2>&1
-                        settings put global byd_data_cache_whitelist $targetPkg 1 >/dev/null 2>&1 || true
-                        cmd appops set $targetPkg TOAST_WINDOW allow >/dev/null 2>&1 || true
-                        dumpsys deviceidle whitelist +app.revanced.android.gms >/dev/null 2>&1 || true
-                        dumpsys deviceidle whitelist +app.morphe.android.apps.maps.automotive >/dev/null 2>&1 || true
-                        cmd appops set app.revanced.android.gms AUTO_START allow 2>/dev/null || true
-                        cmd appops set app.revanced.android.gms BOOT_COMPLETED allow 2>/dev/null || true
-                        cmd appops set app.morphe.android.apps.maps.automotive AUTO_START allow 2>/dev/null || true
-                        content call --uri content://com.byd.appstartup/whitelist --method add --arg 'app.revanced.android.gms' 2>/dev/null || true
-                        content call --uri content://com.byd.appstartup/whitelist --method add --arg 'app.morphe.android.apps.maps.automotive' 2>/dev/null || true
-                        CUR=${'$'}(settings get global ssc_whitelist 2>/dev/null); [ "${'$'}CUR" = null ] && CUR=; case ",${'$'}CUR," in *,app.revanced.android.gms,*) ;; *) settings put global ssc_whitelist "${'$'}{CUR:+${'$'}CUR,}app.revanced.android.gms" ;; esac
-                        dumpsys deviceidle whitelist +app.morphe.android.apps.maps.automotive >/dev/null 2>&1 || true
-                        dumpsys deviceidle whitelist +$targetPkg >/dev/null 2>&1 || true
-                        settings put global byd_data_cache_whitelist app.revanced.android.gms 1 >/dev/null 2>&1 || true
-                        settings put global byd_data_cache_whitelist app.morphe.android.apps.maps.automotive 1 >/dev/null 2>&1 || true
-                        LISTENERS=${'$'}(settings get secure enabled_notification_listeners)
-                        case ":${'$'}LISTENERS:" in
-                          *":${'$'}COMPONENT:"*) ;;
-                          *)
-                            if [ "${'$'}LISTENERS" = "null" ] || [ -z "${'$'}LISTENERS" ]; then
-                              settings put secure enabled_notification_listeners "${'$'}COMPONENT"
-                            else
-                              settings put secure enabled_notification_listeners "${'$'}LISTENERS:${'$'}COMPONENT"
-                            fi
-                            ;;
-                        esac
-                        appops set $targetPkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
-                        for PERMISSION in \
-                          BYDAUTO_STATISTIC_COMMON BYDAUTO_STATISTIC_GET BYDAUTO_STATISTIC_SET \
-                          BYDAUTO_INSTRUMENT_COMMON BYDAUTO_INSTRUMENT_GET BYDAUTO_INSTRUMENT_SET \
-                          BYDAUTO_POWER_COMMON BYDAUTO_POWER_GET BYDAUTO_POWER_SET \
-                          BYDAUTO_ENERGY_COMMON BYDAUTO_ENERGY_GET BYDAUTO_ENERGY_SET \
-                          BYDAUTO_CHARGING_COMMON BYDAUTO_CHARGING_GET BYDAUTO_CHARGING_SET \
-                          BYDAUTO_SPEED_COMMON BYDAUTO_SPEED_GET BYDAUTO_SPEED_SET \
-                          BYDAUTO_BODYWORK_COMMON BYDAUTO_BODYWORK_GET BYDAUTO_BODYWORK_SET \
-                          BYDAUTO_GEARBOX_COMMON BYDAUTO_GEARBOX_GET \
-                          BYDAUTO_BMS_COMMON BYDAUTO_BMS_GET \
-                          BYDAUTO_OTA_COMMON BYDAUTO_OTA_GET \
-                          BYDAUTO_SETTING_COMMON BYDAUTO_SETTING_GET \
-                          BYDAUTO_AC_COMMON BYDAUTO_AC_GET BYDAUTO_AC_SET \
-                          BYDAUTO_SENSOR_COMMON BYDAUTO_SENSOR_GET BYDAUTO_SENSOR_SET \
-                          BYDAUTO_ADAS_COMMON BYDAUTO_ADAS_GET \
-                          BYDAUTO_LIGHT_COMMON BYDAUTO_LIGHT_GET \
-                          BYDAUTO_REMINDER_COMMON BYDAUTO_REMINDER_GET \
-                          BYDAUTO_TYRE_COMMON BYDAUTO_TYRE_GET \
-                          BYDAUTO_RADAR_COMMON BYDAUTO_RADAR_GET \
-                          BYDAUTO_AUDIO_COMMON BYDAUTO_AUDIO_GET \
-                          READ_PHONE_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA \
-                          BYD DEVICE_ACC DEVICE_POWER ACCESS_APPOPSDATA \
-                          WRITE_SECURE_SETTINGS WRITE_SETTINGS STATUS_BAR STATUS_BAR_SERVICE; do
-                          pm grant $targetPkg android.permission.${'$'}PERMISSION >/dev/null 2>&1 || true
-                        done
-                        pm grant $targetPkg com.byd.permission.BYDAUTO_COMMON >/dev/null 2>&1 || true
-                        pm grant $targetPkg com.byd.car.server.PROVIDER >/dev/null 2>&1 || true
-                        cmd appops set $targetPkg AUTO_START allow 2>/dev/null || true
-                        cmd appops set $targetPkg BOOT_COMPLETED allow 2>/dev/null || true
-                        content call --uri content://com.byd.appstartup/whitelist --method add --arg '$targetPkg' 2>/dev/null || true
-                        ACC_SVC="$targetPkg/com.byd.mapsoverlay.OverlayAccessibilityService"
-                        CUR_ACC=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)
-                        case ":${'$'}CUR_ACC:" in
-                          *":${'$'}ACC_SVC:"*) ;;
-                          *)
-                            if [ "${'$'}CUR_ACC" = "null" ] || [ -z "${'$'}CUR_ACC" ]; then
-                              settings put secure enabled_accessibility_services "${'$'}ACC_SVC" 2>/dev/null || true
-                            else
-                              settings put secure enabled_accessibility_services "${'$'}CUR_ACC:${'$'}ACC_SVC" 2>/dev/null || true
-                            fi
-                            ;;
-                        esac
-                        settings put secure accessibility_enabled 1 2>/dev/null || true
-                        VERIFIED=${'$'}(settings get secure enabled_notification_listeners)
-                        OVERLAY=${'$'}(appops get $targetPkg SYSTEM_ALERT_WINDOW)
-                        APK_PATH=${'$'}(pm path $targetPkg | sed -n 's/^package://p' | head -n 1)
-                        if [ -n "${'$'}APK_PATH" ]; then
-                          killall -9 $DAEMON_NAME >/dev/null 2>&1 || true
-                          ( CLASSPATH="${'$'}APK_PATH" app_process /system/bin --nice-name=$DAEMON_NAME $DAEMON_CLASS $targetPkg ) </dev/null >/data/local/tmp/$DAEMON_NAME.log 2>&1 &
-                        fi
-                        echo "LISTENER=${'$'}VERIFIED"
-                        echo "OVERLAY=${'$'}OVERLAY"
-                    """.trimIndent()
-                    val response = adb.shell(command)
-                    val output = response.output
-                    Log.i(TAG, "IVI permission setup exit=${response.exitCode}: ${output.take(1500)}")
-                    val listenerOk = output.contains(component) || output.contains("MapsNotificationListener")
-                    val overlayOk = output.contains("OVERLAY=") &&
-                        (output.contains("allow") || output.contains("default") || !output.contains("deny"))
+            ensurePermissionsDirectNoAdb(appContext)
+            if (VehicleOverlayConfig.isStockBarMode(appContext)) {
+                setStockBarImmersive(true, appContext)
+            }
+            val reloadedViaHttp = reloadDaemonViaHttp()
+
+            val result = if (isLocalAdbPortOpen()) {
+                try {
+                    val keyPair = loadOrCreateAdbKeyPair(appContext)
+                    synchronized(adbLock) {
+                        Dadb.create(ADB_HOST, ADB_PORT, keyPair, 3_000, 30_000).use { adb ->
+                            val component = "$targetPkg/com.byd.mapsoverlay.MapsNotificationListener"
+                            val command = """
+                                COMPONENT=$component
+                                cmd notification allow_listener ${'$'}COMPONENT >/dev/null 2>&1 || true
+                                for PERMISSION in READ_PHONE_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION WRITE_SECURE_SETTINGS WRITE_SETTINGS; do
+                                  pm grant $targetPkg android.permission.${'$'}PERMISSION >/dev/null 2>&1 || true
+                                done
+                                if pm path $KINEX_PKG >/dev/null 2>&1; then
+                                  for KPERM in CAMERA RECORD_AUDIO READ_PHONE_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION WRITE_SECURE_SETTINGS; do
+                                    pm grant $KINEX_PKG android.permission.${'$'}KPERM >/dev/null 2>&1 || true
+                                  done
+                                  appops set $KINEX_PKG SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
+                                  appops set $KINEX_PKG RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
+                                  appops set $KINEX_PKG RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true
+                                  appops set $KINEX_PKG START_FOREGROUND allow >/dev/null 2>&1 || true
+                                  appops set $KINEX_PKG WAKE_LOCK allow >/dev/null 2>&1 || true
+                                  dumpsys deviceidle whitelist +$KINEX_PKG >/dev/null 2>&1 || true
+                                  content call --uri content://com.byd.appstartup/whitelist --method add --arg "$KINEX_PKG" 2>/dev/null || true
+                                  service call accmodemanager 1 s16 "$KINEX_PKG" 2>/dev/null || true
+                                  service call accmodemanager 2 s16 "$KINEX_PKG" 2>/dev/null || true
+                                  service call accmodemanager 3 s16 "$KINEX_PKG" 2>/dev/null || true
+                                fi
+                                appops set $targetPkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
+                                appops set $targetPkg TOAST_WINDOW allow >/dev/null 2>&1 || true
+                                appops set $targetPkg RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
+                                appops set $targetPkg RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true
+                                appops set $targetPkg START_FOREGROUND allow >/dev/null 2>&1 || true
+                                appops set $targetPkg WAKE_LOCK allow >/dev/null 2>&1 || true
+                                dumpsys deviceidle whitelist +$targetPkg >/dev/null 2>&1 || true
+                                content call --uri content://com.byd.appstartup/whitelist --method add --arg "$targetPkg" 2>/dev/null || true
+                                service call accmodemanager 1 s16 "$targetPkg" 2>/dev/null || true
+                                service call accmodemanager 2 s16 "$targetPkg" 2>/dev/null || true
+                                service call accmodemanager 3 s16 "$targetPkg" 2>/dev/null || true
+                                NEW_WL="$targetPkg,$KINEX_PKG"
+                                if [ ${'$'}{#NEW_WL} -le 91 ]; then setprop persist.sys.acc.whitelist "${'$'}NEW_WL" 2>/dev/null || true; fi
+                                if [ "${if (reloadedViaHttp) "1" else "0"}" != "1" ]; then
+                                  APK_PATH=${'$'}(pm path $targetPkg | sed -n 's/^package://p' | head -n 1)
+                                  if [ -n "${'$'}APK_PATH" ]; then
+                                    killall -9 $DAEMON_NAME >/dev/null 2>&1 || true
+                                    ( CLASSPATH="${'$'}APK_PATH" app_process /system/bin --nice-name=$DAEMON_NAME $DAEMON_CLASS $targetPkg ) </dev/null >/data/local/tmp/$DAEMON_NAME.log 2>&1 &
+                                  fi
+                                fi
+                                echo "ADB_OK"
+                            """.trimIndent()
+                            val response = adb.shell(command)
+                            Log.i(TAG, "IVI permission setup exit=${response.exitCode}: ${response.output.take(800)}")
+                            ensurePermissionsDirectNoAdb(appContext)
+                            MapsNotificationListener.requestRebindIfDisconnected(appContext)
+                            "✅ เปิดสิทธิ์ Overlay + Kinex และรีโหลด Daemon ผ่าน ADB สำเร็จ!"
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "ADB setup fallback after error: ${t.message}")
+                    ensurePermissionsDirectNoAdb(appContext)
                     MapsNotificationListener.requestRebindIfDisconnected(appContext)
+                    val overlayOk = Settings.canDrawOverlays(appContext)
+                    val daemonOk = reloadedViaHttp || isTelemetryDaemonReachable()
                     when {
-                        listenerOk && overlayOk -> "เปิดสิทธิ์ Google Maps Notification และ Overlay ผ่าน ADB สำเร็จ"
-                        listenerOk -> "เปิดสิทธิ์อ่านการนำทาง Google Maps แล้ว แต่ Overlay ยังไม่ได้รับอนุญาต: ${output}"
-                        else -> "เปิดสิทธิ์ Notification Listener และ Overlay เรียบร้อยแล้ว"
+                        overlayOk && daemonOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex และรีโหลด Daemon สำเร็จ!"
+                        overlayOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex สำเร็จ! (ADB ภายในรถไม่ตอบสนอง)"
+                        else -> "⚠️ ยังไม่ได้เปิดสิทธิ์ทับหน้าจอ กรุณาเปิดสิทธิ์จากหน้าตั้งค่า"
                     }
                 }
+            } else {
+                ensurePermissionsDirectNoAdb(appContext)
+                MapsNotificationListener.requestRebindIfDisconnected(appContext)
+                val overlayOk = Settings.canDrawOverlays(appContext)
+                val daemonOk = reloadedViaHttp || isTelemetryDaemonReachable()
+                when {
+                    overlayOk && daemonOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex และรีโหลด Daemon สำเร็จ!"
+                    overlayOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex สำเร็จ! (พอร์ต ADB 5555 ปิดอยู่หลังดับรถ หากต้องการเริ่ม Daemon ใหม่ให้เปิด Wireless ADB)"
+                    else -> "⚠️ ยังไม่ได้เปิดสิทธิ์ทับหน้าจอ และพอร์ต ADB 5555 ปิดอยู่ กรุณาเปิดสิทธิ์จากหน้าตั้งค่า"
                 }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Could not configure IVI Maps permissions through local ADB", t)
-                "เชื่อมต่อ ADB ภายในรถไม่ได้ (${t.javaClass.simpleName}: ${t.message}). กรุณาเปิด Wireless Debugging"
             }
             onResult(result)
         }, "BydIviPermissionSetup").apply {
@@ -434,20 +497,23 @@ object AutoPermissionHelper {
      */
     fun setStockBarImmersive(requested: Boolean, context: Context) {
         val appContext = context.applicationContext ?: context
+        val desired = if (requested) "immersive.status=*" else null
         val currentPolicy = try {
             Settings.Global.getString(appContext.contentResolver, "policy_control")
         } catch (_: Throwable) {
             null
         }
-        if (currentPolicy.isNullOrBlank() || currentPolicy == "null") {
-            return
-        }
+        val normalizedCurrent = if (currentPolicy.isNullOrBlank() || currentPolicy == "null") null else currentPolicy
+        if (normalizedCurrent == desired) return
+
         try {
-            Settings.Global.putString(appContext.contentResolver, "policy_control", null)
+            Settings.Global.putString(appContext.contentResolver, "policy_control", desired)
             val afterPolicy = Settings.Global.getString(appContext.contentResolver, "policy_control")
-            if (afterPolicy.isNullOrBlank() || afterPolicy == "null") return
+            val normalizedAfter = if (afterPolicy.isNullOrBlank() || afterPolicy == "null") null else afterPolicy
+            if (normalizedAfter == desired) return
         } catch (_: Throwable) {}
 
+        if (!isLocalAdbPortOpen()) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastImmersiveAttemptMs < 5_000L || immersiveInFlight.get()) return
         if (!immersiveInFlight.compareAndSet(false, true)) return
@@ -458,11 +524,15 @@ object AutoPermissionHelper {
                 synchronized(adbLock) {
                     val keyPair = loadOrCreateAdbKeyPair(appContext)
                     Dadb.create(ADB_HOST, ADB_PORT, keyPair, 3000, 5000).use { adb ->
-                        adb.shell("settings put global policy_control null")
-                        adb.shell("wm overscan reset")
+                        val cmd = if (requested) {
+                            "settings put global policy_control immersive.status=*"
+                        } else {
+                            "settings put global policy_control null"
+                        }
+                        adb.shell(cmd)
                     }
                 }
-                Log.i(TAG, "Stock Bar policy_control reset via ADB")
+                Log.i(TAG, "Stock Bar policy_control set to $desired via ADB")
             } catch (t: Throwable) {
                 Log.w(TAG, "setStockBarImmersive ADB error: ${t.message}")
             } finally {

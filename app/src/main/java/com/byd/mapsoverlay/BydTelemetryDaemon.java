@@ -174,12 +174,19 @@ public final class BydTelemetryDaemon {
 
     private static volatile long lastDaemonCpuTotal = 0L;
     private static volatile long lastDaemonCpuIdle = 0L;
+    private static volatile ServerSocket activeServerSocket;
+    private static volatile String startupClasspath;
+    private static volatile String startupTargetPkg = "com.byd.mapsoverlay.beta";
+    private static final java.util.concurrent.atomic.AtomicBoolean reloadInProgress = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static volatile long lastApkCheckMs = 0L;
 
     public static void main(String[] args) {
         log("Starting; uid=" + android.os.Process.myUid());
         try {
             String targetPkg = (args != null && args.length > 0 && args[0] != null && !args[0].isEmpty())
                     ? args[0] : "com.byd.mapsoverlay.beta";
+            startupTargetPkg = targetPkg;
+            startupClasspath = System.getProperty("java.class.path");
             Context context = createBydContext(targetPkg);
             if (context == null) throw new IllegalStateException("Could not create BYD package context");
 
@@ -739,7 +746,7 @@ public final class BydTelemetryDaemon {
                 if (radarDev == null) radarDev = getDevice("android.hardware.bydauto.radar.BYDAutoRadarDevice", context);
 
                 JSONObject data = new JSONObject();
-                data.put("daemonVersion", 8);
+                data.put("daemonVersion", 9);
                 data.put("uid", android.os.Process.myUid());
                 data.put("source", "BYD SDK + BMS Collector via app_process");
                 data.put("updatedAtMs", SystemClock.elapsedRealtime());
@@ -1089,28 +1096,29 @@ public final class BydTelemetryDaemon {
                     snapshot = data;
                 }
 
-                // Autostart Watchdog: keep OverlayService active whenever vehicle is awake
+                // Auto-reload if APK was updated on disk while daemon is running
                 long nowWatchdog = SystemClock.elapsedRealtime();
-                if (validSoc && (nowWatchdog - lastClientHeartbeatMs > 15000L) && (nowWatchdog - lastAutostartAttemptMs > 15000L)) {
+                if (nowWatchdog - lastApkCheckMs >= 15_000L) {
+                    lastApkCheckMs = nowWatchdog;
+                    if (startupClasspath != null && !startupClasspath.isEmpty() && !new File(startupClasspath).exists()) {
+                        log("APK updated on disk; triggering self-reload");
+                        triggerSelfReload(targetPkg);
+                    }
+                }
+
+                // Autostart Watchdog: keep OverlayService active whenever vehicle is awake & screen is on (never hijack Kinex via MainActivity)
+                android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                boolean isScreenOn = (pm == null || pm.isInteractive());
+                if (isScreenOn && validSoc && (nowWatchdog - lastClientHeartbeatMs > 25000L) && (nowWatchdog - lastAutostartAttemptMs > 25000L)) {
                     lastAutostartAttemptMs = nowWatchdog;
                     try {
                         Process p = new ProcessBuilder(
                             "am", "start-foreground-service",
-                            "-a", "com.byd.mapsoverlay.START_OVERLAY",
-                            "-p", targetPkg
+                            "-n", targetPkg + "/com.byd.mapsoverlay.OverlayService",
+                            "-a", "com.byd.mapsoverlay.ACTION_CAR_WAKE"
                         ).redirectErrorStream(true).start();
                         boolean finished = p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
-                        int exitCode = finished ? p.exitValue() : -1;
                         if (!finished) p.destroyForcibly();
-                        if (exitCode != 0) {
-                            Process p2 = new ProcessBuilder(
-                                "am", "start",
-                                "-n", targetPkg + "/com.byd.mapsoverlay.MainActivity",
-                                "--ez", "extra_autostart_only", "true",
-                                "--activity-no-animation"
-                            ).redirectErrorStream(true).start();
-                            if (!p2.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) p2.destroyForcibly();
-                        }
                     } catch (Throwable ignored) {}
                 }
 
@@ -1350,6 +1358,7 @@ public final class BydTelemetryDaemon {
     private static JSONObject unavailable(String reason) {
         JSONObject data = new JSONObject();
         try {
+            data.put("daemonVersion", 9);
             data.put("status", "UNAVAILABLE");
             data.put("error", reason == null ? "" : reason);
             data.put("uid", android.os.Process.myUid());
@@ -1360,6 +1369,7 @@ public final class BydTelemetryDaemon {
 
     private static void serveLoop() throws Exception {
         ServerSocket server = new ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1"));
+        activeServerSocket = server;
         server.setSoTimeout(1000);
         log("HTTP telemetry endpoint listening on 127.0.0.1:" + PORT);
         while (true) {
@@ -1375,6 +1385,30 @@ public final class BydTelemetryDaemon {
         }
     }
 
+    private static void triggerSelfReload(String pkg) {
+        if (!reloadInProgress.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(150L);
+                ServerSocket s = activeServerSocket;
+                if (s != null) {
+                    try { s.close(); } catch (Throwable ignored) {}
+                }
+                String safePkg = (pkg == null || pkg.isEmpty()) ? "com.byd.mapsoverlay.beta" : pkg;
+                String cmd = "sleep 0.4; APK=$(pm path " + safePkg + " | sed -n 's/^package://p' | head -n 1); "
+                        + "if [ -n \"$APK\" ]; then CLASSPATH=\"$APK\" app_process /system/bin --nice-name=bydtelemetry "
+                        + "com.byd.mapsoverlay.BydTelemetryDaemon " + safePkg + " </dev/null >/data/local/tmp/bydtelemetry.log 2>&1 & fi";
+                new ProcessBuilder("sh", "-c", cmd).start();
+                Thread.sleep(100L);
+            } catch (Throwable ignored) {
+            } finally {
+                System.exit(0);
+            }
+        }, "BydDaemonSelfReload");
+        t.setDaemon(false);
+        t.start();
+    }
+
     private static void handleClient(Socket client) {
         lastClientHeartbeatMs = SystemClock.elapsedRealtime();
         try (Socket c = client) {
@@ -1383,6 +1417,19 @@ public final class BydTelemetryDaemon {
             String reqLine = reader.readLine();
             String line;
             while ((line = reader.readLine()) != null && !line.isEmpty()) {}
+
+            if (reqLine != null && reqLine.startsWith("GET /reload")) {
+                byte[] body = "{\"status\":\"RELOADING\",\"daemonVersion\":9}".getBytes(StandardCharsets.UTF_8);
+                OutputStream out = c.getOutputStream();
+                String headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
+                        + "Cache-Control: no-store\r\nContent-Length: " + body.length
+                        + "\r\nConnection: close\r\n\r\n";
+                out.write(headers.getBytes(StandardCharsets.US_ASCII));
+                out.write(body);
+                out.flush();
+                triggerSelfReload(startupTargetPkg);
+                return;
+            }
 
             String jsonStr;
             synchronized (BydTelemetryDaemon.class) {

@@ -35,6 +35,13 @@ class BootReceiver : BroadcastReceiver() {
             "com.byd.intent.action.ACC_ON" -> {
                 Log.i(tag, "Car started / DiLink woke from sleep -> Ensuring services and permissions")
                 
+                // 0. คืนค่าสิทธิ์ Accessibility / Notification / ssc_whitelist ทันทีโดยไม่ต้องพึ่ง ADB
+                try {
+                    AutoPermissionHelper.ensurePermissionsDirectNoAdb(context)
+                } catch (e: Exception) {
+                    Log.w(tag, "Failed to ensure direct permissions", e)
+                }
+
                 // 1. ตรวจสอบและเชื่อมต่อ Local ADB Telemetry Daemon ทันที (Background thread)
                 try {
                     AutoPermissionHelper.ensureTelemetryDaemon(context)

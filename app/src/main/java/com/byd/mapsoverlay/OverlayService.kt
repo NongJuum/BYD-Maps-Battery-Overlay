@@ -235,6 +235,13 @@ class OverlayService : Service() {
     private fun ensureOverlayAttachedAndVisible() {
         if (overlayView == null) {
             createOverlayView()
+        } else if (OverlayAccessibilityService.instance != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 &&
+            windowParams?.type != WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        ) {
+            try { windowManager?.removeView(overlayView) } catch (_: Throwable) {}
+            overlayView = null
+            createOverlayView()
         } else {
             overlayView?.visibility = View.VISIBLE
             clampOverlayToScreenBounds()
@@ -405,10 +412,10 @@ class OverlayService : Service() {
 
         val candidateTypes = mutableListOf<Int>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            candidateTypes.add(@Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ERROR)
             if (accService != null) {
                 candidateTypes.add(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
             }
+            candidateTypes.add(@Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ERROR)
             candidateTypes.add(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
         } else {
             candidateTypes.add(@Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ERROR)
@@ -1349,7 +1356,9 @@ class OverlayService : Service() {
         super.onDestroy()
         clearAllPulseAlerts()
         mainHandler.removeCallbacksAndMessages(null)
-        AutoPermissionHelper.setStockBarImmersive(false, this)
+        if (!sharedPreferences.getBoolean("service_running", true)) {
+            AutoPermissionHelper.setStockBarImmersive(false, this)
+        }
         try {
             unregisterReceiver(carStateReceiver)
         } catch (_: Throwable) {}
