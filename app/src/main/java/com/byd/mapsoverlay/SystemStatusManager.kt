@@ -254,11 +254,11 @@ class SystemStatusManager(
                 3
             }
             val bars = when (simLevel) {
-                4 -> "●●●●"
-                3 -> "●●●○"
-                2 -> "●●○○"
-                1 -> "●○○○"
-                else -> "○○○○"
+                4 -> "┃┃┃┃"
+                3 -> "┃┃┃┆"
+                2 -> "┃┃┆┆"
+                1 -> "┃┆┆┆"
+                else -> "┆┆┆┆"
             }
             simText = "4G $bars"
         }
@@ -286,11 +286,11 @@ class SystemStatusManager(
                 wifiConnected = true
                 wifiLevel = if (hasRssi) WifiManager.calculateSignalLevel(info!!.rssi, 5) else 4
                 val bars = when (wifiLevel) {
-                    4 -> "●●●●"
-                    3 -> "●●●○"
-                    2 -> "●●○○"
-                    1 -> "●○○○"
-                    else -> "○○○○"
+                    4 -> "┃┃┃┃"
+                    3 -> "┃┃┃┆"
+                    2 -> "┃┃┆┆"
+                    1 -> "┃┆┆┆"
+                    else -> "┆┆┆┆"
                 }
                 wifiText = "Wi-Fi $bars"
             } else {

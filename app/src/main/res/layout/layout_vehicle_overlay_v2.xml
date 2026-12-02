@@ -617,7 +617,6 @@
             android:id="@+id/tv_v2_cpu_ram"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:singleLine="true"
             android:maxLines="1"
             android:text="CPU --% · RAM --%"
             android:textColor="#ECEFF1"

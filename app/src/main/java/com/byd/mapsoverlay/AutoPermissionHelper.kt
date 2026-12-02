@@ -497,7 +497,8 @@ object AutoPermissionHelper {
      */
     fun setStockBarImmersive(requested: Boolean, context: Context) {
         val appContext = context.applicationContext ?: context
-        val desired = if (requested) "immersive.status=*" else null
+        // Always keep BYD stock status bar visible (never force immersive.status=*)
+        val desired: String? = null
         val currentPolicy = try {
             Settings.Global.getString(appContext.contentResolver, "policy_control")
         } catch (_: Throwable) {
@@ -524,11 +525,7 @@ object AutoPermissionHelper {
                 synchronized(adbLock) {
                     val keyPair = loadOrCreateAdbKeyPair(appContext)
                     Dadb.create(ADB_HOST, ADB_PORT, keyPair, 3000, 5000).use { adb ->
-                        val cmd = if (requested) {
-                            "settings put global policy_control immersive.status=*"
-                        } else {
-                            "settings put global policy_control null"
-                        }
+                        val cmd = "settings put global policy_control null"
                         adb.shell(cmd)
                     }
                 }
