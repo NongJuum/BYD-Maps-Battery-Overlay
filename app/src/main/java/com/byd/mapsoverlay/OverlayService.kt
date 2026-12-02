@@ -848,11 +848,11 @@ class OverlayService : Service() {
         )
 
         fun applyFontSizes(effectiveScale: Float) {
-            val baseSp = (if (isStockBar) 14.5f else 12.0f) * effectiveScale
-            val labelSp = (if (isStockBar) 11.0f else 10.0f) * effectiveScale
-            val statusSp = (if (isStockBar) 13.5f else 11.0f) * effectiveScale
-            val clockSp = (if (isStockBar) 15.0f else 13.0f) * effectiveScale
-            val dateSp = (if (isStockBar) 12.0f else 11.0f) * effectiveScale
+            val baseSp = (if (isStockBar) 13.0f else 11.5f) * effectiveScale
+            val labelSp = (if (isStockBar) 8.5f else 8.0f) * effectiveScale
+            val statusSp = (if (isStockBar) 12.0f else 10.5f) * effectiveScale
+            val clockSp = (if (isStockBar) 14.5f else 13.0f) * effectiveScale
+            val dateSp = (if (isStockBar) 11.0f else 10.0f) * effectiveScale
 
             fun scaleViewsRecursively(v: View) {
                 when (v) {
@@ -1070,20 +1070,21 @@ class OverlayService : Service() {
         } else {
             tvOdo?.text = "-- km"
         }
-        val sysParts = mutableListOf<String>()
+        val sysItems = mutableListOf<Pair<String, String>>()
         if (VehicleOverlayConfig.isShowCpu(this)) {
+            sysItems.add("CPU" to "${getCpuUsagePercent()}%")
             val socTempC = getSocTempC()
-            val tempStr = if (socTempC > 0) " (${socTempC}°C)" else ""
-            sysParts.add(String.format("🖥️ CPU: %d%%%s", getCpuUsagePercent(), tempStr))
+            if (socTempC > 0) sysItems.add("SoC" to "${socTempC}°")
         }
         if (VehicleOverlayConfig.isShowRam(this)) {
-            sysParts.add(String.format("RAM: %d%%", getRamUsagePercent()))
+            sysItems.add("RAM" to "${getRamUsagePercent()}%")
         }
         if (VehicleOverlayConfig.isShowNet(this)) {
             val (cellDataStr, wifiDataStr) = getDataUsageStrings()
-            sysParts.add("📱 $cellDataStr · 📶 $wifiDataStr")
+            sysItems.add("CELL" to cellDataStr.replace(" ", ""))
+            sysItems.add("WIFI" to wifiDataStr.replace(" ", ""))
         }
-        tvCpuRam?.text = sysParts.joinToString(" · ")
+        renderSysStacks(sysItems)
 
         // Turn signals (◀ Left / ▶ Right)
         val showTurns = VehicleOverlayConfig.isShowTurnSignals(this)
@@ -1291,12 +1292,79 @@ class OverlayService : Service() {
         }
     }
 
-    private fun updateSystemStatusUi(status: SystemStatusManager.StatusData) {
-        tvStatusSim?.text = status.simText
-        tvStatusSim?.setTextColor(if (status.isSimActive) android.graphics.Color.parseColor("#ECEFF1") else android.graphics.Color.parseColor("#90A4AE"))
+    private fun renderSysStacks(items: List<Pair<String, String>>) {
+        val container = containerCpuRam as? LinearLayout ?: return
+        val density = resources.displayMetrics.density
+        val userScale = (VehicleOverlayConfig.getScale(this) / 100f).coerceIn(0.7f, 2.0f)
+        val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
+        val labelSp = (if (isStockBar) 8.5f else 8.0f) * userScale
+        val valSp = (if (isStockBar) 13.0f else 11.5f) * userScale
+        val gapPx = (7 * density).toInt()
 
-        tvStatusWifi?.text = status.wifiText
-        tvStatusWifi?.setTextColor(if (status.isWifiConnected) android.graphics.Color.parseColor("#ECEFF1") else android.graphics.Color.parseColor("#90A4AE"))
+        // Reuse existing stack views (index 0 is hidden tv_v2_cpu_ram)
+        val existingCount = (container.childCount - 1).coerceAtLeast(0)
+        if (existingCount != items.size) {
+            while (container.childCount > 1) container.removeViewAt(container.childCount - 1)
+            for (i in items.indices) {
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        if (i > 0) marginStart = gapPx
+                    }
+                }
+                val lbl = TextView(this).apply {
+                    includeFontPadding = false
+                    setTextColor(android.graphics.Color.parseColor("#90A4AE"))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                }
+                val v = TextView(this).apply {
+                    includeFontPadding = false
+                    setTextColor(android.graphics.Color.parseColor("#ECEFF1"))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                }
+                col.addView(lbl)
+                col.addView(v)
+                container.addView(col)
+            }
+        }
+        for (i in items.indices) {
+            val col = container.getChildAt(i + 1) as? LinearLayout ?: continue
+            val lbl = col.getChildAt(0) as? TextView ?: continue
+            val v = col.getChildAt(1) as? TextView ?: continue
+            lbl.text = items[i].first
+            lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, labelSp)
+            v.text = items[i].second
+            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, valSp)
+        }
+    }
+
+    private fun setStatusIcon(tv: TextView?, drawableRes: Int, tintColor: Int) {
+        if (tv == null) return
+        tv.text = ""
+        val d = androidx.core.content.ContextCompat.getDrawable(this, drawableRes)?.mutate()
+        if (d != null) {
+            androidx.core.graphics.drawable.DrawableCompat.setTint(d, tintColor)
+            val sizePx = (15 * resources.displayMetrics.density).toInt()
+            d.setBounds(0, 0, sizePx, sizePx)
+            tv.setCompoundDrawables(d, null, null, null)
+        }
+    }
+
+    private fun updateSystemStatusUi(status: SystemStatusManager.StatusData) {
+        setStatusIcon(
+            tvStatusSim,
+            R.drawable.ic_status_cell,
+            if (status.isSimActive) android.graphics.Color.parseColor("#ECEFF1") else android.graphics.Color.parseColor("#546E7A")
+        )
+        setStatusIcon(
+            tvStatusWifi,
+            R.drawable.ic_status_wifi,
+            if (status.isWifiConnected) android.graphics.Color.parseColor("#ECEFF1") else android.graphics.Color.parseColor("#546E7A")
+        )
         
         tvStatusGps?.text = status.gpsText
         tvStatusGps?.setTextColor(
@@ -1319,20 +1387,14 @@ class OverlayService : Service() {
         }
 
         val showBt = VehicleOverlayConfig.isShowBluetooth(this) && !VehicleOverlayConfig.isStockBarMode(this)
-        tvStatusBt?.text = status.btText
         if (showBt) {
             containerStatusBt?.visibility = View.VISIBLE
-            when {
-                status.isBluetoothConnected -> {
-                    tvStatusBt?.setTextColor(android.graphics.Color.parseColor("#80D8FF"))
-                }
-                status.btText == "BT ✕" -> {
-                    tvStatusBt?.setTextColor(android.graphics.Color.parseColor("#546E7A"))
-                }
-                else -> {
-                    tvStatusBt?.setTextColor(android.graphics.Color.parseColor("#90A4AE"))
-                }
+            val btTint = when {
+                status.isBluetoothConnected -> android.graphics.Color.parseColor("#ECEFF1")
+                status.btText == "BT ✕" -> android.graphics.Color.parseColor("#546E7A")
+                else -> android.graphics.Color.parseColor("#90A4AE")
             }
+            setStatusIcon(tvStatusBt, R.drawable.ic_status_bt, btTint)
         } else {
             containerStatusBt?.visibility = View.GONE
         }

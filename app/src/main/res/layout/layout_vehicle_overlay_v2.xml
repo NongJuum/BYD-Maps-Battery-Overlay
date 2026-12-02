@@ -122,16 +122,16 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="6dp"
             android:visibility="gone">
 
             <TextView
                 android:id="@+id/tv_status_wifi"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Wi-Fi"
+                android:text=""
                 android:textColor="#ECEFF1"
-                android:textSize="13.5sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -142,16 +142,16 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:visibility="gone">
 
             <TextView
                 android:id="@+id/tv_status_sim"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="4G"
+                android:text=""
                 android:textColor="#ECEFF1"
-                android:textSize="13.5sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -169,19 +169,20 @@
         android:id="@+id/container_v2_soc"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <com.byd.mapsoverlay.MiniBatteryView
             android:id="@+id/view_v2_soc_bar"
-            android:layout_width="22dp"
-            android:layout_height="11dp"
-            android:layout_marginEnd="5dp" />
+            android:layout_width="20dp"
+            android:layout_height="9dp"
+            android:layout_marginBottom="1dp" />
 
         <TextView
             android:id="@+id/tv_v2_soc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="--%"
             android:textColor="#69F0AE"
             android:textSize="11.5sp"
@@ -191,9 +192,9 @@
     <View
         android:id="@+id/divider_v2_1"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="3dp"
-        android:layout_marginEnd="3dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#26FFFFFF" />
 
     <!-- 2. พลังงานแบตเตอรี่คงเหลือจริง (Remaining kWh จาก BMS) -->
@@ -201,14 +202,24 @@
         android:id="@+id/container_v2_kwh"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="KWH"
+            android:textColor="#90A4AE"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_kwh"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="-- kWh"
+            android:includeFontPadding="false"
+            android:text="--"
             android:textColor="#00E676"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -217,9 +228,9 @@
     <View
         android:id="@+id/divider_v2_2"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="3dp"
-        android:layout_marginEnd="3dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#26FFFFFF" />
 
     <!-- 3. ระยะทางวิ่งได้จริง (Real Range) -->
@@ -227,19 +238,20 @@
         android:id="@+id/container_v2_real_range"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <com.byd.mapsoverlay.MiniRangeBarView
             android:id="@+id/view_v2_range_bar"
-            android:layout_width="28dp"
+            android:layout_width="24dp"
             android:layout_height="5dp"
-            android:layout_marginEnd="5dp" />
+            android:layout_marginBottom="2dp" />
 
         <TextView
             android:id="@+id/tv_v2_real_range"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="-- km"
             android:textColor="#40C4FF"
             android:textSize="11.5sp"
@@ -249,9 +261,9 @@
     <View
         android:id="@+id/divider_v2_dash_range"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF"
         android:visibility="gone" />
 
@@ -260,23 +272,24 @@
         android:id="@+id/container_v2_dash_range"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="DASH"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_dash_range"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="-- km"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
@@ -287,7 +300,7 @@
     <View
         android:id="@+id/divider_v2_hv_temp"
         android:layout_width="1dp"
-        android:layout_height="12dp"
+        android:layout_height="18dp"
         android:layout_marginStart="5dp"
         android:layout_marginEnd="5dp"
         android:background="#33FFFFFF" />
@@ -297,14 +310,24 @@
         android:id="@+id/container_v2_hv_temp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="BATT"
+            android:textColor="#90A4AE"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_hv_temp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🌡️ 29°C"
+            android:includeFontPadding="false"
+            android:text="29°C"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -313,9 +336,9 @@
     <View
         android:id="@+id/divider_v2_soh"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF" />
 
     <!-- 5. สุขภาพแบตเตอรี่ (SOH) -->
@@ -323,22 +346,23 @@
         android:id="@+id/container_v2_soh"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="SOH"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_soh"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="100%"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
@@ -348,9 +372,9 @@
     <View
         android:id="@+id/divider_v2_consumption"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF" />
 
     <!-- 6. อัตราสิ้นเปลืองสด 50km (Consumption) -->
@@ -358,22 +382,23 @@
         android:id="@+id/container_v2_consumption"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="AVG"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_consumption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="--.-"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
@@ -383,9 +408,9 @@
     <View
         android:id="@+id/divider_v2_cell_volt"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF"
         android:visibility="gone" />
 
@@ -394,23 +419,24 @@
         android:id="@+id/container_v2_cell_volt"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="CELL"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_cell_volt"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="3.32V"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
@@ -420,9 +446,9 @@
     <View
         android:id="@+id/divider_v2_inst_power"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF"
         android:visibility="gone" />
 
@@ -439,23 +465,40 @@
             android:id="@+id/view_v2_power_bar"
             android:layout_width="5dp"
             android:layout_height="16dp"
-            android:layout_marginEnd="5dp" />
+            android:layout_marginEnd="4dp" />
 
-        <TextView
-            android:id="@+id/tv_v2_inst_power"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0.0 kW"
-            android:textColor="#ECEFF1"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="PWR"
+                android:textColor="#90A4AE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_v2_inst_power"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="0.0kW"
+                android:textColor="#ECEFF1"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Group 3: ล้อ แบต 12V และสภาพอากาศ (Chassis, 12V & Ambient) -->
     <View
         android:id="@+id/divider_v2_tpms"
         android:layout_width="1dp"
-        android:layout_height="12dp"
+        android:layout_height="18dp"
         android:layout_marginStart="5dp"
         android:layout_marginEnd="5dp"
         android:background="#33FFFFFF"
@@ -466,26 +509,26 @@
         android:id="@+id/container_v2_tpms"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="TPMS"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_tpms"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:singleLine="true"
-            android:text="250 kPa"
+            android:text="250"
             android:textColor="#80CBC4"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -494,9 +537,9 @@
     <View
         android:id="@+id/divider_v2_12v"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF" />
 
     <!-- 8. แบตเตอรี่ลูกเล็ก 12V Aux -->
@@ -504,28 +547,36 @@
         android:id="@+id/container_v2_12v"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
-        <com.byd.mapsoverlay.MiniStatusDotView
-            android:id="@+id/view_v2_12v_dot"
-            android:layout_width="7dp"
-            android:layout_height="7dp"
-            android:layout_marginEnd="4dp" />
-
-        <TextView
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="12V"
-            android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.byd.mapsoverlay.MiniStatusDotView
+                android:id="@+id/view_v2_12v_dot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="3dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="12V"
+                android:textColor="#90A4AE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tv_v2_12v"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="13.8V"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
@@ -535,9 +586,9 @@
     <View
         android:id="@+id/divider_v2_out_temp"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF" />
 
     <!-- 9. อุณหภูมิภายนอกรถ (Outside Temp) -->
@@ -545,22 +596,23 @@
         android:id="@+id/container_v2_out_temp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="OUT"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_out_temp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="31°C"
             android:textColor="#ECEFF1"
             android:textSize="11.5sp"
@@ -570,9 +622,9 @@
     <View
         android:id="@+id/divider_v2_odo"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#20FFFFFF"
         android:visibility="gone" />
 
@@ -581,23 +633,24 @@
         android:id="@+id/container_v2_odo"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="ODO"
             android:textColor="#90A4AE"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_odo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="-- km"
             android:textColor="#ECEFF1"
             android:textSize="11sp"
@@ -610,26 +663,22 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="6dp"
+        android:paddingStart="5dp"
         android:visibility="visible">
 
         <TextView
             android:id="@+id/tv_v2_cpu_ram"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="CPU --% · RAM --%"
-            android:textColor="#ECEFF1"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:visibility="gone" />
     </LinearLayout>
 
     <View
         android:id="@+id/divider_v2_7"
         android:layout_width="1dp"
-        android:layout_height="11dp"
-        android:layout_marginStart="3dp"
-        android:layout_marginEnd="3dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="5dp"
         android:background="#26FFFFFF" />
 
     <!-- 8. เกียร์และความเร็ว (Gear / Speed) -->
@@ -637,23 +686,24 @@
         android:id="@+id/container_v2_gear_speed"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/tv_v2_gear"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="P"
             android:textColor="#FFAB40"
-            android:textSize="11.5sp"
-            android:textStyle="bold"
-            android:paddingEnd="3dp" />
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_v2_speed"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="0 km/h"
             android:textColor="#FFFFFF"
             android:textSize="11.5sp"
