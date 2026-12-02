@@ -1087,31 +1087,37 @@ class OverlayService : Service() {
 
         // Turn signals (◀ Left / ▶ Right)
         val showTurns = VehicleOverlayConfig.isShowTurnSignals(this)
-        tvTurnLeft?.visibility = if (showTurns && bydBridge.isLeftTurnOn) View.VISIBLE else View.GONE
-        tvTurnRight?.visibility = if (showTurns && bydBridge.isRightTurnOn) View.VISIBLE else View.GONE
+        if (showTurns) {
+            tvTurnLeft?.visibility = View.VISIBLE
+            tvTurnLeft?.setTextColor(android.graphics.Color.parseColor(if (bydBridge.isLeftTurnOn) "#69F0AE" else "#4DFFFFFF"))
+            tvTurnRight?.visibility = View.VISIBLE
+            tvTurnRight?.setTextColor(android.graphics.Color.parseColor(if (bydBridge.isRightTurnOn) "#69F0AE" else "#4DFFFFFF"))
+        } else {
+            tvTurnLeft?.visibility = View.GONE
+            tvTurnRight?.visibility = View.GONE
+        }
 
         // Headlight / AUTO indicator
         if (VehicleOverlayConfig.isShowHeadlight(this)) {
             val autoOn = bydBridge.autoLightState == 1 || bydBridge.autoLightState == 2
             val headOn = bydBridge.headLightState > 0
+            tvHeadlight?.visibility = View.VISIBLE
             when {
                 autoOn && headOn -> {
                     tvHeadlight?.text = "💡AUTO"
                     tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#69F0AE"))
-                    tvHeadlight?.visibility = View.VISIBLE
                 }
                 autoOn -> {
                     tvHeadlight?.text = "AUTO"
                     tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#80CBC4"))
-                    tvHeadlight?.visibility = View.VISIBLE
                 }
                 headOn -> {
                     tvHeadlight?.text = "💡ON"
                     tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#FFD54F"))
-                    tvHeadlight?.visibility = View.VISIBLE
                 }
                 else -> {
-                    tvHeadlight?.visibility = View.GONE
+                    tvHeadlight?.text = "💡"
+                    tvHeadlight?.setTextColor(android.graphics.Color.parseColor("#4DFFFFFF"))
                 }
             }
         } else {
