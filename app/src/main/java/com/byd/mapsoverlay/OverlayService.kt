@@ -1187,7 +1187,7 @@ class OverlayService : Service() {
         val desiredIdx = if (spacerIdx >= 0) spacerIdx + 1 else 0
         val currentIdx = root.indexOfChild(banner)
         if (currentIdx != desiredIdx) {
-            if (currentIdx >= 0) root.removeView(banner)
+            (banner.parent as? ViewGroup)?.removeView(banner)
             val lp = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
