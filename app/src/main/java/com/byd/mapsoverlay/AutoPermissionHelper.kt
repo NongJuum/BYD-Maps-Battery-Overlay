@@ -56,7 +56,7 @@ object AutoPermissionHelper {
         return if (cls.startsWith(".")) "$pkg/$pkg$cls" else entry
     }
 
-    private fun mergeColonSetting(
+    internal fun mergeColonSetting(
         current: String?,
         requiredSelf: String
     ): String {

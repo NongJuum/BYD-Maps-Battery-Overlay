@@ -31,6 +31,8 @@ public final class BydTelemetryDaemon {
     private static final String TAG = "BydTelemetryDaemon";
     private static final int PORT = 19890;
     private static volatile JSONObject snapshot = unavailable("Starting");
+    private static final java.util.concurrent.atomic.AtomicLong snapshotSeq =
+            new java.util.concurrent.atomic.AtomicLong(1L);
 
     private static volatile double callbackSoc = -1.0;
     private static volatile long callbackSocTs = 0L;
@@ -118,19 +120,6 @@ public final class BydTelemetryDaemon {
                     callbackAcCabinTs = SystemClock.elapsedRealtime();
                 }
             }
-        }
-    };
-
-    private static final AbsBYDAutoADASListener ADAS_LISTENER =
-            new AbsBYDAutoADASListener() {
-        @Override public void onBSDStateChanged(int state) {
-            callbackBsdState = state;
-            if (state >= 2) {
-                callbackBsdTimestampMs = SystemClock.elapsedRealtime();
-            }
-            try (java.io.FileWriter w = new java.io.FileWriter(SWEEP_LOG, true)) {
-                w.write(System.currentTimeMillis() + " CALLBACK.onBSDStateChanged -> " + state + "\n");
-            } catch (Throwable ignored) {}
         }
     };
 
@@ -376,6 +365,7 @@ public final class BydTelemetryDaemon {
                                     cur.put("isRightTurn", fastRightTurn);
                                     cur.put("headLightState", fastHeadLightState);
                                     cur.put("autoLightState", fastAutoLightState);
+                                    snapshotSeq.incrementAndGet();
                                 }
                             }
                         }
@@ -394,155 +384,6 @@ public final class BydTelemetryDaemon {
      * Fast 250ms watcher for ADAS BSD/LCA/DOW/RCTA, Radar Sound States, Turn Signals, and Cluster Alarms.
      * Runs as UID 2000 so BYD hardware permissions are never blocked.
      */
-    private static void safetyPollLoop(Context context) {
-        Object adas = null;
-        Object light = null;
-        Object instrument = null;
-        Object settingDev = null;
-        Object audioDev = null;
-        java.util.Map<String, Integer> adasFeatureIds = null;
-        while (!Thread.currentThread().isInterrupted()) {
-            try {
-                if (adas == null) {
-                    adas = getDevice("android.hardware.bydauto.adas.BYDAutoADASDevice", context);
-                    if (adas != null) registerAdasListener(adas);
-                }
-                if (light == null) light = getDevice("android.hardware.bydauto.light.BYDAutoLightDevice", context);
-                if (instrument == null) instrument = getDevice("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice", context);
-                if (settingDev == null) settingDev = getDevice("android.hardware.bydauto.setting.BYDAutoSettingDevice", context);
-                if (audioDev == null) audioDev = getDevice("android.hardware.bydauto.audio.BYDAutoAudioDevice", context);
-                if (adasFeatureIds == null) adasFeatureIds = discoverSafetyFeatureIds();
-
-                Integer bsd = integer(adas, "getBSDState");
-                long sinceCb = SystemClock.elapsedRealtime() - callbackBsdTimestampMs;
-                if (callbackBsdState >= 2 && sinceCb < 1500) {
-                    fastBsdState = callbackBsdState;
-                } else if (bsd != null) {
-                    fastBsdState = bsd;
-                }
-                Integer bsdHal = getFeature(adas, 0x41800018);
-                if (bsdHal != null) fastBsdHalState = bsdHal;
-
-                Integer turnFlash = integer(light, "getTurnLightFlashState");
-                if (turnFlash != null) fastTurnFlashState = turnFlash;
-
-                Integer turnLight = integer(light, "getTurnLightState");
-                if (turnLight != null) fastTurnLightState = turnLight;
-                Integer headLight = integer(light, "getHeadLightState");
-                if (headLight != null) fastHeadLightState = headLight;
-                Integer autoLight = integer(light, "getAutoLightState");
-                if (autoLight != null) fastAutoLightState = autoLight;
-
-                Integer doubleFlash = integer(light, "getDoubleFlashLightState");
-                if (doubleFlash != null) fastDoubleFlashState = doubleFlash;
-
-                Integer buzzle = integer(instrument, "getAlarmBuzzleState");
-                if (buzzle != null) fastClusterBuzzleState = buzzle;
-
-                Integer dashAlarm = integer(instrument, "getDashboardAlarmState");
-                if (dashAlarm != null) fastClusterDashboardAlarm = dashAlarm;
-
-                Integer soundFreq = integer(instrument, "getSoundFreq");
-                if (soundFreq != null) fastClusterSoundFreq = soundFreq;
-
-                Integer soundType = integer(instrument, "getSoundType");
-                if (soundType != null) fastClusterSoundType = soundType;
-
-                // Directional BSD / LCA (0x41800010 Left, 0x41800012 Right)
-                Integer lcaL = getFeatureValid(adas, resolveFid(adasFeatureIds, "ADAS_LCA_WARN_LEFT", 0x41800010));
-                if (lcaL != null) fastLcaLeft = lcaL;
-                Integer lcaR = getFeatureValid(adas, resolveFid(adasFeatureIds, "ADAS_LCA_WARN_RIGHT", 0x41800012));
-                if (lcaR != null) fastLcaRight = lcaR;
-
-                // Directional DOW (0x41800020 Left, 0x41800022 Right)
-                Integer dowLeft = getFeatureValid(adas, resolveFid(adasFeatureIds, "ADAS_DOW_WARN_LEFT", 0x41800020));
-                if (dowLeft != null) fastDowWarnLeft = dowLeft;
-                Integer dowRight = getFeatureValid(adas, resolveFid(adasFeatureIds, "ADAS_DOW_WARN_RIGHT", 0x41800022));
-                if (dowRight != null) fastDowWarnRight = dowRight;
-
-                // Directional RCTA (Rear Cross Traffic Alert - same rear corner radar)
-                int rctaLId = resolveFid(adasFeatureIds, "ADAS_RCTA_WARN_LEFT", 0x41800030);
-                Integer rctaL = getFeatureValid(adas, rctaLId);
-                if (rctaL != null) fastRctaLeft = rctaL;
-                int rctaRId = resolveFid(adasFeatureIds, "ADAS_RCTA_WARN_RIGHT", 0x41800032);
-                Integer rctaR = getFeatureValid(adas, rctaRId);
-                if (rctaR != null) fastRctaRight = rctaR;
-
-                // Rear corner radar sound state (AUDIO_RADAR_SOUND_LR_STATE / RR_STATE)
-                int radLrId = resolveFid(adasFeatureIds, "AUDIO_RADAR_SOUND_LR_STATE", 0);
-                if (radLrId != 0) {
-                    Integer rLr = getFeatureValid(audioDev, radLrId);
-                    if (rLr != null) fastRadarSoundLr = rLr;
-                }
-                int radRrId = resolveFid(adasFeatureIds, "AUDIO_RADAR_SOUND_RR_STATE", 0);
-                if (radRrId != 0) {
-                    Integer rRr = getFeatureValid(audioDev, radRrId);
-                    if (rRr != null) fastRadarSoundRr = rRr;
-                }
-
-                // 0x49400014: SETTING_LEFT_OUT_MIRROR_SYSTEM_WORKING_STATUS
-                // 0x41C00018: SETTING_RIGHT_OUT_MIRROR_SYSTEM_WORKING_STATUS
-                Integer mirrorLeft = getFeatureValid(settingDev, 0x49400014);
-                if (mirrorLeft != null) fastLeftMirrorStatus = mirrorLeft;
-
-                Integer mirrorRight = getFeatureValid(settingDev, 0x41C00018);
-                if (mirrorRight != null) fastRightMirrorStatus = mirrorRight;
-
-                // Turn signal directions: 2, 3 = Left; 4, 5 = Right
-                fastLeftTurn = (fastTurnFlashState == 2 || fastTurnFlashState == 3 || fastTurnLightState == 2 || fastTurnLightState == 3);
-                fastRightTurn = (fastTurnFlashState == 4 || fastTurnFlashState == 5 || fastTurnLightState == 4 || fastTurnLightState == 5);
-
-                // Danger on respective sides:
-                // - fastBsdState: 2=Left, 3=Right, 4=Both (or >=2 when turn signal on that side is active)
-                // - fastLcaLeft / fastLcaRight > 0 (0x41800010 / 0x41800012)
-                // - fastDowWarnLeft / fastDowWarnRight > 0 (0x41800020 / 0x41800022)
-                // - fastRctaLeft / fastRctaRight > 0
-                boolean bsdLeft = (fastBsdState == 2 || fastBsdState == 4 || (fastBsdState >= 2 && fastLeftTurn));
-                boolean bsdRight = (fastBsdState == 3 || fastBsdState == 4 || (fastBsdState >= 2 && fastRightTurn));
-
-                fastLeftDanger = bsdLeft || (fastLcaLeft > 0) || (fastDowWarnLeft > 0) || (fastRctaLeft > 0);
-                fastRightDanger = bsdRight || (fastLcaRight > 0) || (fastDowWarnRight > 0) || (fastRctaRight > 0);
-
-                // Strict Match Gate: Left signal with Left danger, or Right signal with Right danger
-                fastBsdAlertActive = (fastLeftTurn && fastLeftDanger) || (fastRightTurn && fastRightDanger);
-
-                recordBsmEvent();
-
-                JSONObject cur = snapshot;
-                if (cur != null) {
-                    synchronized (BydTelemetryDaemon.class) {
-                        cur.put("bsdState", fastBsdState);
-                        cur.put("lcaLeft", fastLcaLeft);
-                        cur.put("lcaRight", fastLcaRight);
-                        cur.put("rctaLeft", fastRctaLeft);
-                        cur.put("rctaRight", fastRctaRight);
-                        cur.put("turnFlashState", fastTurnFlashState);
-                        cur.put("turnLightState", fastTurnLightState);
-                        cur.put("doubleFlashState", fastDoubleFlashState);
-                        cur.put("clusterBuzzleState", fastClusterBuzzleState);
-                        cur.put("clusterDashboardAlarm", fastClusterDashboardAlarm);
-                        cur.put("clusterSoundFreq", fastClusterSoundFreq);
-                        cur.put("clusterSoundType", fastClusterSoundType);
-                        cur.put("dowWarnLeft", fastDowWarnLeft);
-                        cur.put("dowWarnRight", fastDowWarnRight);
-                        cur.put("leftMirrorStatus", fastLeftMirrorStatus);
-                        cur.put("rightMirrorStatus", fastRightMirrorStatus);
-                        cur.put("isLeftTurn", fastLeftTurn);
-                        cur.put("isRightTurn", fastRightTurn);
-                        cur.put("isLeftDanger", fastLeftDanger);
-                        cur.put("isRightDanger", fastRightDanger);
-                        cur.put("bsdAlertActive", fastBsdAlertActive);
-                    }
-                }
-            } catch (Throwable ignored) {}
-            try {
-                Thread.sleep(250);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-
     private static Double readFreshLog12v() {
         long now = System.currentTimeMillis();
         try {
@@ -805,6 +646,7 @@ public final class BydTelemetryDaemon {
                         else cur.remove("radar");
                         if (spd != null && spd >= 0 && spd <= 300) cur.put("speedKmh", spd.intValue());
                         if (gear != null) cur.put("gearCode", gear);
+                        snapshotSeq.incrementAndGet();
                     }
                 }
             } catch (Throwable ignored) {}
@@ -1208,6 +1050,7 @@ public final class BydTelemetryDaemon {
 
                 synchronized (BydTelemetryDaemon.class) {
                     snapshot = data;
+                    snapshotSeq.incrementAndGet();
                 }
 
                 // Auto-reload if APK was updated on disk while daemon is running
@@ -1241,7 +1084,10 @@ public final class BydTelemetryDaemon {
                     lastLog = now;
                 }
             } catch (Throwable t) {
-                snapshot = unavailable(t.getClass().getSimpleName() + ": " + t.getMessage());
+                synchronized (BydTelemetryDaemon.class) {
+                    snapshot = unavailable(t.getClass().getSimpleName() + ": " + t.getMessage());
+                    snapshotSeq.incrementAndGet();
+                }
                 log("Poll failed: " + t);
             }
             try { Thread.sleep(1500); } catch (InterruptedException e) {
@@ -1284,17 +1130,19 @@ public final class BydTelemetryDaemon {
                 StringBuilder sh = new StringBuilder();
                 sh.append("PKG=").append(targetPkg).append("; ");
                 sh.append("SVC=\"$PKG/com.byd.mapsoverlay.OverlayAccessibilityService\"; ");
-                sh.append("CUR=$(settings get secure enabled_accessibility_services); ");
                 if (stuckInBinding) {
                     sh.append("am force-stop \"$PKG\"; sleep 0.5; ");
                 }
                 sh.append("am start -n \"$PKG/com.byd.mapsoverlay.AutostartActivity\" -f 0x10018020 >/dev/null 2>&1; ");
                 if (stuckInBinding || !boundOk) {
                     sh.append("sleep 1.5; ");
+                    sh.append("CUR=$(settings get secure enabled_accessibility_services); ");
                     sh.append("WITHOUT=$(echo \"$CUR\" | tr ':' '\\n' | grep -v \"^$SVC$\" | paste -sd ':' -); ");
                     sh.append("settings put secure enabled_accessibility_services \"$WITHOUT\"; ");
                     sh.append("sleep 0.4; ");
-                    sh.append("if [ -n \"$WITHOUT\" ]; then NEXT=\"$WITHOUT:$SVC\"; else NEXT=\"$SVC\"; fi; ");
+                    sh.append("CUR2=$(settings get secure enabled_accessibility_services); ");
+                    sh.append("CLEAN2=$(echo \"$CUR2\" | tr ':' '\\n' | grep -v \"^$SVC$\" | grep -v '^$' | grep -v '^null$' | paste -sd ':' -); ");
+                    sh.append("if [ -n \"$CLEAN2\" ]; then NEXT=\"$CLEAN2:$SVC\"; else NEXT=\"$SVC\"; fi; ");
                     sh.append("settings put secure enabled_accessibility_services \"$NEXT\"; ");
                     sh.append("settings put secure accessibility_enabled 1; ");
                 }
@@ -1346,30 +1194,6 @@ public final class BydTelemetryDaemon {
                         "registerListener", listenerType, int[].class);
                 register.invoke(device, STATISTIC_LISTENER, new int[0]);
                 registeredStatisticDevice = device;
-            } catch (Throwable ignored) {}
-        } catch (Throwable ignored) {}
-    }
-
-    private static synchronized void registerAdasListener(Object device) {
-        if (registeredAdasDevice == device) return;
-        try {
-            Class<?> listenerType = Class.forName(
-                    "android.hardware.bydauto.adas.AbsBYDAutoADASListener",
-                    true,
-                    device.getClass().getClassLoader());
-            Method register = device.getClass().getMethod("registerListener", listenerType);
-            register.invoke(device, ADAS_LISTENER);
-            registeredAdasDevice = device;
-        } catch (NoSuchMethodException missingSingleArg) {
-            try {
-                Class<?> listenerType = Class.forName(
-                        "android.hardware.bydauto.adas.AbsBYDAutoADASListener",
-                        true,
-                        device.getClass().getClassLoader());
-                Method register = device.getClass().getMethod(
-                        "registerListener", listenerType, int[].class);
-                register.invoke(device, ADAS_LISTENER, new int[0]);
-                registeredAdasDevice = device;
             } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
     }
@@ -1430,10 +1254,35 @@ public final class BydTelemetryDaemon {
         }
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object> METHOD_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object NO_METHOD = new Object();
+
+    private static Method cachedMethod(Class<?> cls, String name, Class<?>... params) {
+        StringBuilder kb = new StringBuilder(cls.getName()).append('#').append(name).append('(');
+        for (int i = 0; i < params.length; i++) {
+            if (i > 0) kb.append(',');
+            kb.append(params[i].getName());
+        }
+        String key = kb.append(')').toString();
+        Object hit = METHOD_CACHE.get(key);
+        if (hit != null) return hit == NO_METHOD ? null : (Method) hit;
+        try {
+            Method m = cls.getMethod(name, params);
+            METHOD_CACHE.put(key, m);
+            return m;
+        } catch (Throwable t) {
+            METHOD_CACHE.put(key, NO_METHOD);
+            return null;
+        }
+    }
+
     private static Double number(Object target, String methodName) {
         if (target == null) return null;
+        Method m = cachedMethod(target.getClass(), methodName);
+        if (m == null) return null;
         try {
-            Object value = target.getClass().getMethod(methodName).invoke(target);
+            Object value = m.invoke(target);
             return value instanceof Number ? ((Number) value).doubleValue() : null;
         } catch (Throwable t) {
             return null;
@@ -1455,8 +1304,10 @@ public final class BydTelemetryDaemon {
 
     private static Integer integerWithIntArg(Object target, String methodName, int arg) {
         if (target == null) return null;
+        Method m = cachedMethod(target.getClass(), methodName, int.class);
+        if (m == null) return null;
         try {
-            Object value = target.getClass().getMethod(methodName, int.class).invoke(target, arg);
+            Object value = m.invoke(target, arg);
             return value instanceof Number ? ((Number) value).intValue() : null;
         } catch (Throwable t) {
             return null;
@@ -1491,38 +1342,6 @@ public final class BydTelemetryDaemon {
         Integer v = getFeature(device, featureId);
         if (v != null && v >= 0 && v != 65535) return v;
         return null;
-    }
-
-    private static int resolveFid(java.util.Map<String, Integer> map, String name, int fallback) {
-        if (map != null && map.containsKey(name)) {
-            Integer v = map.get(name);
-            if (v != null) return v;
-        }
-        return fallback;
-    }
-
-    private static java.util.Map<String, Integer> discoverSafetyFeatureIds() {
-        java.util.Map<String, Integer> map = new java.util.HashMap<>();
-        try {
-            Class<?> fidCls = Class.forName("android.hardware.bydauto.BYDAutoFeatureIds");
-            StringBuilder dump = new StringBuilder();
-            for (java.lang.reflect.Field f : fidCls.getFields()) {
-                if (f.getType() != int.class) continue;
-                String n = f.getName();
-                int v = f.getInt(null);
-                if (n.contains("BSD") || n.contains("DOW") || n.contains("RCTA") || n.contains("RTCA")
-                        || n.contains("LCA") || n.contains("RCW") || n.contains("RADAR")
-                        || n.contains("MIRROR") || n.contains("TURN") || n.contains("BLIND")
-                        || n.contains("ALARM") || n.contains("SOUND")) {
-                    map.put(n, v);
-                    dump.append(n).append("=0x").append(Integer.toHexString(v)).append("\n");
-                }
-            }
-            try (java.io.FileWriter w = new java.io.FileWriter("/data/local/tmp/bsm_fids.txt", false)) {
-                w.write(dump.toString());
-            }
-        } catch (Throwable ignored) {}
-        return map;
     }
 
     private static JSONObject unavailable(String reason) {
@@ -1588,8 +1407,13 @@ public final class BydTelemetryDaemon {
             c.setSoTimeout(1500);
             BufferedReader reader = new BufferedReader(new InputStreamReader(c.getInputStream()));
             String reqLine = reader.readLine();
+            String ifNoneMatch = null;
             String line;
-            while ((line = reader.readLine()) != null && !line.isEmpty()) {}
+            while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                if (line.regionMatches(true, 0, "If-None-Match:", 0, 14)) {
+                    ifNoneMatch = line.substring(14).trim();
+                }
+            }
 
             if (reqLine != null && reqLine.startsWith("GET /reload")) {
                 byte[] body = "{\"status\":\"RELOADING\",\"daemonVersion\":16}".getBytes(StandardCharsets.UTF_8);
@@ -1604,16 +1428,26 @@ public final class BydTelemetryDaemon {
                 return;
             }
 
+            String etag = "\"" + snapshotSeq.get() + "\"";
+            OutputStream out = c.getOutputStream();
+            if (etag.equals(ifNoneMatch)) {
+                String notMod = "HTTP/1.1 304 Not Modified\r\nETag: " + etag
+                        + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+                out.write(notMod.getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                return;
+            }
             String jsonStr;
             synchronized (BydTelemetryDaemon.class) {
+                etag = "\"" + snapshotSeq.get() + "\"";
                 jsonStr = snapshot.toString();
             }
-            byte[] body = jsonStr.getBytes("UTF-8");
-            OutputStream out = c.getOutputStream();
+            byte[] body = jsonStr.getBytes(StandardCharsets.UTF_8);
             String headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
+                    + "ETag: " + etag + "\r\n"
                     + "Cache-Control: no-store\r\nContent-Length: " + body.length
                     + "\r\nConnection: close\r\n\r\n";
-            out.write(headers.getBytes("UTF-8"));
+            out.write(headers.getBytes(StandardCharsets.US_ASCII));
             out.write(body);
             out.flush();
         } catch (Throwable t) {
@@ -1622,167 +1456,6 @@ public final class BydTelemetryDaemon {
     }
 
     private static String lastBsmSignature = "";
-    private static final File BSM_EVENT_LOG = new File("/data/local/tmp/bsm_events.log");
-
-    /**
-     * Passive recorder: appends one line whenever any ADAS/light/cluster register
-     * changes, so a real drive shows which value moves when the mirror BSM light flashes.
-     * Never affects chime behaviour. Log is capped at ~512 KB.
-     */
-    private static void recordBsmEvent() {
-        try {
-            // buzzle toggles 0/1 constantly while idle (noise) so it is logged but does not trigger a new line
-            String sig = "bsd=" + fastBsdState + " bsdHal=" + fastBsdHalState
-                    + " lcaL=" + fastLcaLeft + " lcaR=" + fastLcaRight
-                    + " dowL=" + fastDowWarnLeft + " dowR=" + fastDowWarnRight
-                    + " rctaL=" + fastRctaLeft + " rctaR=" + fastRctaRight
-                    + " radLr=" + fastRadarSoundLr + " radRr=" + fastRadarSoundRr
-                    + " turnFlash=" + fastTurnFlashState
-                    + " turnLight=" + fastTurnLightState
-                    + " dashAlarm=" + fastClusterDashboardAlarm
-                    + " soundFreq=" + fastClusterSoundFreq
-                    + " soundType=" + fastClusterSoundType
-                    + " mirL=" + fastLeftMirrorStatus + " mirR=" + fastRightMirrorStatus;
-            if (sig.equals(lastBsmSignature)) return;
-            lastBsmSignature = sig;
-            if (BSM_EVENT_LOG.length() > 512 * 1024) BSM_EVENT_LOG.delete();
-            try (java.io.FileWriter w = new java.io.FileWriter(BSM_EVENT_LOG, true)) {
-                w.write(System.currentTimeMillis() + " " + sig + " buzzle=" + fastClusterBuzzleState + "\n");
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static final File SWEEP_LOG = new File("/data/local/tmp/bsm_sweep.log");
-
-    /**
-     * Read-only discovery: polls every zero-arg getter named get... or is... (int/boolean/double/int[])
-     * AND every safety Feature ID in BYDAutoFeatureIds once per second, logging only values that CHANGE.
-     * Used to find which register moves when the mirror BSM light flashes. Never writes to the car.
-     */
-    private static void discoverySweepLoop(Context context) {
-        String[] classes = {
-            "android.hardware.bydauto.adas.BYDAutoADASDevice",
-            "android.hardware.bydauto.light.BYDAutoLightDevice",
-            "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice",
-            "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice",
-            "android.hardware.bydauto.sensor.BYDAutoSensorDevice",
-            "android.hardware.bydauto.radar.BYDAutoRadarDevice",
-            "android.hardware.bydauto.doormirror.BYDAutoRearViewMirrorDevice",
-            "android.hardware.bydauto.funcnotice.BYDAutoFuncNoticeDevice",
-            "android.hardware.bydauto.audio.BYDAutoAudioDevice",
-            "android.hardware.bydauto.reminder.BYDAutoReminderDevice",
-            "android.hardware.bydauto.signal.BYDAutoSignalDevice",
-            "android.hardware.bydauto.collision.BYDAutoCollisionDevice",
-            "android.hardware.bydauto.panorama.BYDAutoPanoramaDevice"
-        };
-        java.util.Map<String, String> last = new java.util.HashMap<>();
-        java.util.Map<String, Object> devices = new java.util.HashMap<>();
-        java.util.Map<String, java.util.List<Method>> getters = new java.util.HashMap<>();
-        java.util.Map<String, Integer> fids = discoverSafetyFeatureIds();
-        while (!Thread.currentThread().isInterrupted()) {
-            try {
-                for (String c : classes) {
-                    Object dev = devices.get(c);
-                    if (dev == null) {
-                        dev = getDevice(c, context);
-                        if (dev == null) continue;
-                        devices.put(c, dev);
-                        java.util.List<Method> list = new java.util.ArrayList<>();
-                        for (Method m : dev.getClass().getMethods()) {
-                            String n = m.getName();
-                            Class<?> r = m.getReturnType();
-                            if (m.getParameterTypes().length != 0) continue;
-                            if (!(n.startsWith("get") || n.startsWith("is"))) continue;
-                            if (n.equals("getClass") || n.equals("getInstance") || n.equals("getAlarmBuzzleState")) continue;
-                            if (r == int.class || r == boolean.class || r == double.class || r == int[].class) list.add(m);
-                        }
-                        getters.put(c, list);
-                    }
-                    String shortName = c.substring(c.lastIndexOf('.') + 1);
-                    for (Method m : getters.get(c)) {
-                        String key = shortName + "." + m.getName();
-                        String val;
-                        try {
-                            Object raw = m.invoke(dev);
-                            if (raw instanceof int[]) {
-                                val = java.util.Arrays.toString((int[]) raw);
-                            } else {
-                                val = String.valueOf(raw);
-                            }
-                        } catch (Throwable t) { continue; }
-                        String prev = last.put(key, val);
-                        if (prev != null && !prev.equals(val)) {
-                            if (SWEEP_LOG.length() > 1024 * 1024) SWEEP_LOG.delete();
-                            try (java.io.FileWriter w = new java.io.FileWriter(SWEEP_LOG, true)) {
-                                w.write(System.currentTimeMillis() + " " + key + " " + prev + " -> " + val + "\n");
-                            }
-                        }
-                    }
-                    // Also poll 1-arg int methods on RadarDevice (area 1..6)
-                    if (shortName.equals("BYDAutoRadarDevice")) {
-                        for (int area = 1; area <= 6; area++) {
-                            Integer p = integerWithIntArg(dev, "getRadarProbeState", area);
-                            if (p != null) {
-                                String k = "Radar.probe[" + area + "]";
-                                String v = String.valueOf(p);
-                                String prev = last.put(k, v);
-                                if (prev != null && !prev.equals(v)) {
-                                    try (java.io.FileWriter w = new java.io.FileWriter(SWEEP_LOG, true)) {
-                                        w.write(System.currentTimeMillis() + " " + k + " " + prev + " -> " + v + "\n");
-                                    }
-                                }
-                            }
-                            Integer d = integerWithIntArg(dev, "getRadarObstacleDistance", area);
-                            if (d != null) {
-                                String k = "Radar.dist[" + area + "]";
-                                String v = String.valueOf(d);
-                                String prev = last.put(k, v);
-                                if (prev != null && !prev.equals(v)) {
-                                    try (java.io.FileWriter w = new java.io.FileWriter(SWEEP_LOG, true)) {
-                                        w.write(System.currentTimeMillis() + " " + k + " " + prev + " -> " + v + "\n");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Sweep ADAS raw feature range 0x41800000 .. 0x41800060 on ADASDevice
-                Object adasDev = devices.get("android.hardware.bydauto.adas.BYDAutoADASDevice");
-                if (adasDev != null) {
-                    for (int fid = 0x41800000; fid <= 0x41800060; fid += 2) {
-                        Integer fv = getFeature(adasDev, fid);
-                        if (fv != null && fv != -10011 && fv != 65535) {
-                            String k = "ADAS_FID[0x" + Integer.toHexString(fid) + "]";
-                            String v = String.valueOf(fv);
-                            String prev = last.put(k, v);
-                            if (prev != null && !prev.equals(v)) {
-                                try (java.io.FileWriter w = new java.io.FileWriter(SWEEP_LOG, true)) {
-                                    w.write(System.currentTimeMillis() + " " + k + " " + prev + " -> " + v + "\n");
-                                }
-                            }
-                        }
-                    }
-                    if (fids != null) {
-                        for (java.util.Map.Entry<String, Integer> e : fids.entrySet()) {
-                            Integer fv = getFeature(adasDev, e.getValue());
-                            if (fv != null && fv != -10011 && fv != 65535) {
-                                String k = "FID." + e.getKey();
-                                String v = String.valueOf(fv);
-                                String prev = last.put(k, v);
-                                if (prev != null && !prev.equals(v)) {
-                                    try (java.io.FileWriter w = new java.io.FileWriter(SWEEP_LOG, true)) {
-                                        w.write(System.currentTimeMillis() + " " + k + " " + prev + " -> " + v + "\n");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
-            try { Thread.sleep(500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-        }
-    }
-
     private static void log(String message) {
         System.out.println(TAG + ": " + message);
         android.util.Log.i(TAG, message);

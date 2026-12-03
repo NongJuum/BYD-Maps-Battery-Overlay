@@ -396,6 +396,8 @@ class BydVehicleBridge(
         return null
     }
 
+    private var lastDaemonEtag: String? = null
+
     private fun fetchTelemetryDaemonStatus(sysTick: Boolean = false) {
         try {
             val url = URL("http://127.0.0.1:19890/telemetry")
@@ -404,11 +406,19 @@ class BydVehicleBridge(
             conn.readTimeout = 500
             conn.requestMethod = "GET"
             conn.setRequestProperty("Cache-Control", "no-cache")
+            lastDaemonEtag?.let { conn.setRequestProperty("If-None-Match", it) }
             try {
-                if (conn.responseCode != 200) {
+                val code = conn.responseCode
+                if (code == 304) {
+                    isDaemonConnected = true
+                    if (sysTick) notifyUpdate()
+                    return
+                }
+                if (code != 200) {
                     isDaemonConnected = false
                     return
                 }
+                lastDaemonEtag = conn.getHeaderField("ETag")
                 val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                 isDaemonConnected = true
                 diagnosticStatus = "เชื่อมต่อสำเร็จ (UID ${json.optInt("uid", 2000)})"
