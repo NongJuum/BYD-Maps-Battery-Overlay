@@ -49,16 +49,7 @@ class BootReceiver : BroadcastReceiver() {
                     Log.w(tag, "Failed to ensure telemetry daemon", e)
                 }
 
-                // 2. ถ้าผู้ใช้เปิดโหมด Stock Bar ให้รีแอปพลาย immersive.status=* ทันที
-                try {
-                    if (VehicleOverlayConfig.isStockBarMode(context)) {
-                        AutoPermissionHelper.setStockBarImmersive(true, context)
-                    }
-                } catch (e: Exception) {
-                    Log.w(tag, "Failed to reapply stock bar immersive", e)
-                }
-
-                // 3. กู้คืน NotificationListener Proxy เพื่อรักษาสิทธิ์เข้าถึงในระบบ
+                // 2. กู้คืน NotificationListener Proxy เพื่อรักษาสิทธิ์เข้าถึงในระบบ
                 try {
                     MapsNotificationListener.requestRebindIfDisconnected(context)
                 } catch (e: Exception) {

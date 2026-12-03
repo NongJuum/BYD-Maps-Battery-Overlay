@@ -426,13 +426,29 @@ class BydVehicleBridge(
                 if (wifiB >= 0L) daemonWifiBytes = wifiB
                 val cpuP = json.optInt("cpuPct", -1)
                 if (cpuP >= 0) daemonCpuPct = cpuP
-                isLeftTurnOn = json.optBoolean("leftTurn", false)
-                isRightTurnOn = json.optBoolean("rightTurn", false)
-                headLightState = json.optInt("headLightState", 0)
-                autoLightState = json.optInt("autoLightState", 0)
+                val newLeftTurn = json.optBoolean("leftTurn", false)
+                val newRightTurn = json.optBoolean("rightTurn", false)
+                val newHeadLight = json.optInt("headLightState", 0)
+                val newAutoLight = json.optInt("autoLightState", 0)
                 val instKw = json.optDouble("instantElecConKw", -999.0)
 
                 var changed = false
+                if (newLeftTurn != isLeftTurnOn) {
+                    isLeftTurnOn = newLeftTurn
+                    changed = true
+                }
+                if (newRightTurn != isRightTurnOn) {
+                    isRightTurnOn = newRightTurn
+                    changed = true
+                }
+                if (newHeadLight != headLightState) {
+                    headLightState = newHeadLight
+                    changed = true
+                }
+                if (newAutoLight != autoLightState) {
+                    autoLightState = newAutoLight
+                    changed = true
+                }
                 if (soc in 0.0..100.0 && soc != currentSoc) {
                     currentSoc = soc
                     changed = true

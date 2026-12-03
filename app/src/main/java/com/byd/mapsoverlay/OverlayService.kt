@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -116,12 +117,7 @@ class OverlayService : Service() {
                 "com.byd.action.ACC_OFF",
                 Intent.ACTION_SCREEN_OFF -> {
                     android.util.Log.i("OverlayService", "Car sleep event received: $act -> Entering dormant mode to protect 12V battery")
-                    mainHandler.post {
-                        clearAllPulseAlerts()
-                        systemStatusManager?.stopMonitoring()
-                        bydBridge.stopListening()
-                        overlayView?.visibility = View.GONE
-                    }
+                    mainHandler.post { enterDormant() }
                 }
                 Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT,
@@ -133,15 +129,7 @@ class OverlayService : Service() {
                 "com.byd.intent.action.POWER_ON",
                 "com.byd.intent.action.ACC_ON" -> {
                     android.util.Log.i("OverlayService", "Car wake event received: $act -> Restoring telemetry and overlay")
-                    mainHandler.post {
-                        bydBridge.startListening()
-                        systemStatusManager?.startMonitoring()
-                        val isStockBar = VehicleOverlayConfig.isStockBarMode(this@OverlayService)
-                        if (isStockBar) {
-                            AutoPermissionHelper.setStockBarImmersive(true, this@OverlayService)
-                        }
-                        ensureOverlayAttachedAndVisible()
-                    }
+                    mainHandler.post { exitDormant() }
                 }
             }
         }
@@ -191,6 +179,7 @@ class OverlayService : Service() {
         try {
             registerReceiver(carStateReceiver, filter)
         } catch (_: Throwable) {}
+        mainHandler.postDelayed(reconcileTick, RECONCILE_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -198,49 +187,73 @@ class OverlayService : Service() {
             ACTION_UPDATE_DISTANCE -> Unit
             ACTION_RESET_POSITION -> resetPosition()
             ACTION_UPDATE_CONFIG -> {
-                if (OverlayAccessibilityService.instance != null &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 &&
-                    windowParams?.type != WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY &&
-                    overlayView != null
-                ) {
-                    try { windowManager?.removeView(overlayView) } catch (_: Throwable) {}
-                    overlayView = null
-                    createOverlayView()
-                }
-                applyUserFieldPreferences()
-                updateTelemetryDisplay(bydBridge.currentSoc, bydBridge.currentConsumption)
-            }
-            ACTION_CAR_SLEEP, ACTION_HIDE_OVERLAY -> {
-                clearAllPulseAlerts()
-                systemStatusManager?.stopMonitoring()
-                bydBridge.stopListening()
-                overlayView?.visibility = View.GONE
-            }
-            ACTION_CAR_WAKE, ACTION_SHOW_OVERLAY -> {
-                bydBridge.startListening()
-                systemStatusManager?.startMonitoring()
-                val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
-                if (isStockBar) {
-                    AutoPermissionHelper.setStockBarImmersive(true, this)
-                }
                 ensureOverlayAttachedAndVisible()
             }
-            else -> {
-                ensureOverlayAttachedAndVisible()
-            }
+            ACTION_CAR_SLEEP, ACTION_HIDE_OVERLAY -> enterDormant()
+            ACTION_CAR_WAKE, ACTION_SHOW_OVERLAY -> exitDormant()
+            else -> ensureOverlayAttachedAndVisible()
         }
         return START_STICKY
     }
 
+    // ---- Overlay lifecycle: ONE owner. Every trigger (events, accessibility connect, timer) funnels here. ----
+    private var attachedAccService: OverlayAccessibilityService? = null
+    private var overlayCreatedAtMs = 0L
+    @Volatile private var dormant = false
+
+    private fun enterDormant() {
+        dormant = true
+        clearAllPulseAlerts()
+        systemStatusManager?.stopMonitoring()
+        bydBridge.stopListening()
+        overlayView?.visibility = View.GONE
+    }
+
+    private fun exitDormant() {
+        dormant = false
+        bydBridge.startListening()
+        systemStatusManager?.startMonitoring()
+        ensureOverlayAttachedAndVisible()
+    }
+
+    /** True when the window is missing, dead, or built on a stale/absent accessibility token. */
+    private fun overlayNeedsRecreate(): Boolean {
+        val v = overlayView ?: return true
+        // addView attaches on the next frame; don't misread that as a dead window.
+        if (!v.isAttachedToWindow && SystemClock.elapsedRealtime() - overlayCreatedAtMs > 1_500L) return true
+        val acc = OverlayAccessibilityService.instance
+        val onAccToken = windowParams?.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        return if (acc != null) !onAccToken || attachedAccService !== acc else onAccToken
+    }
+
+    private val reconcileTick = object : Runnable {
+        override fun run() {
+            try {
+                if (!dormant) {
+                    if (overlayNeedsRecreate()) {
+                        ensureOverlayAttachedAndVisible()
+                    } else if (overlayView?.visibility != View.VISIBLE) {
+                        overlayView?.visibility = View.VISIBLE
+                    }
+                    if (OverlayAccessibilityService.instance == null) {
+                        AutoPermissionHelper.recoverStuckAccessibilityBinding(this@OverlayService)
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("OverlayService", "reconcile failed: ${t.message}")
+            }
+            mainHandler.postDelayed(this, RECONCILE_MS)
+        }
+    }
+
     private fun ensureOverlayAttachedAndVisible() {
-        if (overlayView == null) {
-            createOverlayView()
-        } else if (OverlayAccessibilityService.instance != null &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 &&
-            windowParams?.type != WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        ) {
-            try { windowManager?.removeView(overlayView) } catch (_: Throwable) {}
+        if (overlayNeedsRecreate()) {
+            if (overlayView != null) {
+                try { windowManager?.removeView(overlayView) } catch (_: Throwable) {}
+            }
             overlayView = null
+            windowParams = null
+            attachedAccService = null
             createOverlayView()
         } else {
             overlayView?.visibility = View.VISIBLE
@@ -248,7 +261,13 @@ class OverlayService : Service() {
             windowParams?.let { lp ->
                 try {
                     windowManager?.updateViewLayout(overlayView, lp)
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) {
+                    try { windowManager?.removeView(overlayView) } catch (_: Throwable) {}
+                    overlayView = null
+                    windowParams = null
+                    attachedAccService = null
+                    createOverlayView()
+                }
             }
         }
         applyUserFieldPreferences()
@@ -439,6 +458,8 @@ class OverlayService : Service() {
             sharedPreferences.getInt("overlay_y", 32)
         }
 
+        windowParams = null
+        attachedAccService = null
         for (layoutType in candidateTypes) {
             val params = WindowManager.LayoutParams(
                 initialW,
@@ -458,6 +479,10 @@ class OverlayService : Service() {
             try {
                 windowManager?.addView(overlayView, params)
                 windowParams = params
+                overlayCreatedAtMs = SystemClock.elapsedRealtime()
+                if (layoutType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) {
+                    attachedAccService = accService
+                }
                 break
             } catch (e: Exception) {
                 android.util.Log.w("OverlayService", "Layout type $layoutType rejected: ${e.message}")
@@ -726,8 +751,6 @@ class OverlayService : Service() {
         }
 
         // จัดการโหมดการแสดงผล (Stock Bar Mode vs Floating Pill)
-        AutoPermissionHelper.setStockBarImmersive(isStockBar, this)
-
         val dragHandle = overlayView?.findViewById<View>(R.id.tv_drag_handle)
         val containerStockClock = overlayView?.findViewById<View>(R.id.container_stock_clock)
 
@@ -1483,9 +1506,6 @@ class OverlayService : Service() {
         super.onDestroy()
         clearAllPulseAlerts()
         mainHandler.removeCallbacksAndMessages(null)
-        if (!sharedPreferences.getBoolean("service_running", true)) {
-            AutoPermissionHelper.setStockBarImmersive(false, this)
-        }
         try {
             unregisterReceiver(carStateReceiver)
         } catch (_: Throwable) {}
@@ -1658,6 +1678,7 @@ class OverlayService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 2026
+        private const val RECONCILE_MS = 3_000L
         const val ACTION_UPDATE_CONFIG = "com.byd.mapsoverlay.ACTION_UPDATE_CONFIG"
         const val ACTION_RESET_POSITION = "com.byd.mapsoverlay.ACTION_RESET_POSITION"
         const val ACTION_UPDATE_DISTANCE = "com.byd.mapsoverlay.ACTION_UPDATE_DISTANCE"

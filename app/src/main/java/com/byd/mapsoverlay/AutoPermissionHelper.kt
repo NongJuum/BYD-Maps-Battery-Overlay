@@ -27,8 +27,9 @@ object AutoPermissionHelper {
     private const val DAEMON_PORT = 19890
     private const val DAEMON_NAME = "bydtelemetry"
     private const val DAEMON_CLASS = "com.byd.mapsoverlay.BydTelemetryDaemon"
-    private const val REQUIRED_DAEMON_VERSION = 9
+    private const val REQUIRED_DAEMON_VERSION = 13
     private const val RETRY_INTERVAL_MS = 60_000L
+    private const val ACC_RECOVER_COOLDOWN_MS = 30_000L
     private const val KINEX_PKG = "com.lexwah.kinex"
     private const val KINEX_ACC_SVC = "com.lexwah.kinex/com.lexwah.kinex.services.KinexFullscreenAccessibilityService"
     private const val KINEX_NOTIF_SVC = "com.lexwah.kinex/com.lexwah.kinex.listeners.KinexMediaNotificationListener"
@@ -36,8 +37,9 @@ object AutoPermissionHelper {
     private val launchInFlight = AtomicBoolean(false)
     @Volatile private var lastLaunchAttemptMs = -RETRY_INTERVAL_MS
 
-    private val immersiveInFlight = AtomicBoolean(false)
-    @Volatile private var lastImmersiveAttemptMs = -5_000L
+    private val accRecoverInFlight = AtomicBoolean(false)
+    @Volatile private var lastAccRecoverAttemptMs = -ACC_RECOVER_COOLDOWN_MS
+
     private val adbLock = Any()
 
     private fun isPackageInstalled(context: Context, pkg: String): Boolean {
@@ -116,7 +118,9 @@ object AutoPermissionHelper {
             if (nextAcc != curAcc) {
                 Settings.Secure.putString(cr, "enabled_accessibility_services", nextAcc)
             }
-            Settings.Secure.putInt(cr, "accessibility_enabled", 1)
+            if (Settings.Secure.getInt(cr, "accessibility_enabled", 0) != 1) {
+                Settings.Secure.putInt(cr, "accessibility_enabled", 1)
+            }
 
             val curNotif = Settings.Secure.getString(cr, "enabled_notification_listeners")
             val nextNotif = mergeColonSetting(
@@ -144,6 +148,64 @@ object AutoPermissionHelper {
         } catch (t: Throwable) {
             Log.w(TAG, "ensurePermissionsDirectNoAdb failed: ${t.message}")
             false
+        }
+    }
+
+    /**
+     * Purges Android 10 AccessibilityManagerService DEAD bindings (stuck in `Binding services`)
+     * by toggling our own AccessibilityService component state without killing the app process.
+     */
+    fun recoverStuckAccessibilityBinding(context: Context) {
+        if (OverlayAccessibilityService.instance != null) return
+        val appContext = context.applicationContext ?: context
+        if (appContext.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAccRecoverAttemptMs < ACC_RECOVER_COOLDOWN_MS) return
+        if (!accRecoverInFlight.compareAndSet(false, true)) return
+        lastAccRecoverAttemptMs = now
+
+        Thread({
+            try {
+                if (OverlayAccessibilityService.instance != null) return@Thread
+                val pm = appContext.packageManager
+                val comp = ComponentName(appContext, OverlayAccessibilityService::class.java)
+                val selfEntry = "${appContext.packageName}/com.byd.mapsoverlay.OverlayAccessibilityService"
+                Log.w(TAG, "OverlayAccessibilityService not bound; cycling component to clear DEAD binding")
+                pm.setComponentEnabledSetting(
+                    comp,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+                Thread.sleep(400L)
+                pm.setComponentEnabledSetting(
+                    comp,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+                Thread.sleep(300L)
+
+                val cr = appContext.contentResolver
+                val curAcc = Settings.Secure.getString(cr, "enabled_accessibility_services")
+                val withoutSelf = (curAcc ?: "")
+                    .split(':')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && normalizeComponent(it) != selfEntry }
+                    .joinToString(":")
+                if (withoutSelf != curAcc) {
+                    Settings.Secure.putString(cr, "enabled_accessibility_services", withoutSelf)
+                    Thread.sleep(250L)
+                }
+                ensurePermissionsDirectNoAdb(appContext)
+            } catch (t: Throwable) {
+                Log.w(TAG, "recoverStuckAccessibilityBinding failed: ${t.message}")
+            } finally {
+                accRecoverInFlight.set(false)
+            }
+        }, "BydAccRecover").apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -299,9 +361,6 @@ object AutoPermissionHelper {
         val targetPkg = appContext.packageName
         Thread({
             ensurePermissionsDirectNoAdb(appContext)
-            if (VehicleOverlayConfig.isStockBarMode(appContext)) {
-                setStockBarImmersive(true, appContext)
-            }
             val reloadedViaHttp = reloadDaemonViaHttp()
 
             val result = if (isLocalAdbPortOpen()) {
@@ -489,52 +548,5 @@ object AutoPermissionHelper {
             } catch (_: Exception) {}
         }
         return false
-    }
-
-    /**
-     * ซ่อนหรือแสดง System Status Bar เดิมของรถ (Android Policy Control)
-     * เพื่อให้แถบของแอปเราเข้าแทนที่ Stock Bar ได้อย่างสมบูรณ์แบบเสมือน DUDU / Kinex
-     */
-    fun setStockBarImmersive(requested: Boolean, context: Context) {
-        val appContext = context.applicationContext ?: context
-        // Always keep BYD stock status bar visible (never force immersive.status=*)
-        val desired: String? = null
-        val currentPolicy = try {
-            Settings.Global.getString(appContext.contentResolver, "policy_control")
-        } catch (_: Throwable) {
-            null
-        }
-        val normalizedCurrent = if (currentPolicy.isNullOrBlank() || currentPolicy == "null") null else currentPolicy
-        if (normalizedCurrent == desired) return
-
-        try {
-            Settings.Global.putString(appContext.contentResolver, "policy_control", desired)
-            val afterPolicy = Settings.Global.getString(appContext.contentResolver, "policy_control")
-            val normalizedAfter = if (afterPolicy.isNullOrBlank() || afterPolicy == "null") null else afterPolicy
-            if (normalizedAfter == desired) return
-        } catch (_: Throwable) {}
-
-        if (!isLocalAdbPortOpen()) return
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastImmersiveAttemptMs < 5_000L || immersiveInFlight.get()) return
-        if (!immersiveInFlight.compareAndSet(false, true)) return
-        lastImmersiveAttemptMs = now
-
-        Thread({
-            try {
-                synchronized(adbLock) {
-                    val keyPair = loadOrCreateAdbKeyPair(appContext)
-                    Dadb.create(ADB_HOST, ADB_PORT, keyPair, 3000, 5000).use { adb ->
-                        val cmd = "settings put global policy_control null"
-                        adb.shell(cmd)
-                    }
-                }
-                Log.i(TAG, "Stock Bar policy_control set to $desired via ADB")
-            } catch (t: Throwable) {
-                Log.w(TAG, "setStockBarImmersive ADB error: ${t.message}")
-            } finally {
-                immersiveInFlight.set(false)
-            }
-        }, "StockBarImmersiveThread").start()
     }
 }
