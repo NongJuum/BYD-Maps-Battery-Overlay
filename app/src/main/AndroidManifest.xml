@@ -89,6 +89,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AutostartActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".MapsNotificationListener"
             android:exported="true"

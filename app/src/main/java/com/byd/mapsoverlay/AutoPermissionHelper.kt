@@ -27,7 +27,7 @@ object AutoPermissionHelper {
     private const val DAEMON_PORT = 19890
     private const val DAEMON_NAME = "bydtelemetry"
     private const val DAEMON_CLASS = "com.byd.mapsoverlay.BydTelemetryDaemon"
-    private const val REQUIRED_DAEMON_VERSION = 15
+    private const val REQUIRED_DAEMON_VERSION = 16
     private const val RETRY_INTERVAL_MS = 60_000L
     private const val ACC_RECOVER_COOLDOWN_MS = 30_000L
 

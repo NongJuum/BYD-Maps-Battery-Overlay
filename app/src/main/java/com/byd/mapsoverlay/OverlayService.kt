@@ -199,10 +199,32 @@ class OverlayService : Service() {
     // ---- Overlay lifecycle: ONE owner. Every trigger (events, accessibility connect, timer) funnels here. ----
     private var attachedAccService: OverlayAccessibilityService? = null
     private var overlayCreatedAtMs = 0L
+    private var lastWakeMs = SystemClock.elapsedRealtime()
     @Volatile private var dormant = false
+    private var turnBlinkOn = false
+    private var turnBlinkActive = false
+
+    private val turnBlinkRunnable = object : Runnable {
+        override fun run() {
+            if (dormant || (!bydBridge.isLeftTurnOn && !bydBridge.isRightTurnOn) || !VehicleOverlayConfig.isShowTurnSignals(this@OverlayService)) {
+                turnBlinkActive = false
+                turnBlinkOn = false
+                tvTurnLeft.setColorIfChanged(TURN_DIM_COLOR)
+                tvTurnRight.setColorIfChanged(TURN_DIM_COLOR)
+                return
+            }
+            turnBlinkOn = !turnBlinkOn
+            val onCol = if (turnBlinkOn) TURN_YELLOW_COLOR else TURN_DIM_COLOR
+            tvTurnLeft.setColorIfChanged(if (bydBridge.isLeftTurnOn) onCol else TURN_DIM_COLOR)
+            tvTurnRight.setColorIfChanged(if (bydBridge.isRightTurnOn) onCol else TURN_DIM_COLOR)
+            mainHandler.postDelayed(this, 380L)
+        }
+    }
 
     private fun enterDormant() {
         dormant = true
+        turnBlinkActive = false
+        mainHandler.removeCallbacks(turnBlinkRunnable)
         mainHandler.removeCallbacks(reconcileTick)
         flushDataUsageIfDirty()
         clearAllPulseAlerts()
@@ -213,6 +235,7 @@ class OverlayService : Service() {
 
     private fun exitDormant() {
         dormant = false
+        lastWakeMs = SystemClock.elapsedRealtime()
         bydBridge.startListening()
         systemStatusManager?.startMonitoring()
         ensureOverlayAttachedAndVisible()
@@ -233,7 +256,7 @@ class OverlayService : Service() {
     private val reconcileTick = object : Runnable {
         override fun run() {
             val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            if (pm != null && !pm.isInteractive) {
+            if (pm != null && !pm.isInteractive && SystemClock.elapsedRealtime() - lastWakeMs > 12_000L) {
                 enterDormant()
                 return
             }
@@ -738,12 +761,13 @@ class OverlayService : Service() {
                 rootLayout.addView(v, insertIdx++)
             }
 
-            // Compute clean divider visibility dynamically in the reordered sequence
+            // Compute clean divider visibility dynamically in the reordered sequence (including divider before CPU/RAM or Gear/Speed)
+            val tailVisible = (containerCpuRam?.visibility == View.VISIBLE) || (containerGearSpeed?.visibility == View.VISIBLE)
             val allContainersAfter = orderedPairs.map { it.first }
             for (idx in orderedPairs.indices) {
                 val (cont, div) = orderedPairs[idx]
                 val contVis = cont?.visibility == View.VISIBLE
-                val anyLaterVis = allContainersAfter.drop(idx + 1).any { it?.visibility == View.VISIBLE }
+                val anyLaterVis = allContainersAfter.drop(idx + 1).any { it?.visibility == View.VISIBLE } || tailVisible
                 val showDiv = contVis && anyLaterVis
                 div?.visibility = if (showDiv) View.VISIBLE else View.GONE
                 if (showDiv && div != null) {
@@ -893,7 +917,7 @@ class OverlayService : Service() {
                 when (v) {
                     is TextView -> {
                         when {
-                            allTv.contains(v) -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSp)
+                            allTv.contains(v) || v.tag == "sys_val" -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSp)
                             statusTv.contains(v) -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, statusSp)
                             v.id == R.id.tv_v2_turn_left || v.id == R.id.tv_v2_turn_right -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, turnSp)
                             v.id == R.id.tc_stock_clock -> v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, clockSp)
@@ -1119,14 +1143,33 @@ class OverlayService : Service() {
         }
         renderSysStacks(sysItems)
 
-        // Turn signals (◀ Left / ▶ Right)
+        // Turn signals (◀ Left / ▶ Right — blinking amber-yellow #FFC107)
         val showTurns = VehicleOverlayConfig.isShowTurnSignals(this)
         if (showTurns) {
             if (tvTurnLeft?.visibility != View.VISIBLE) tvTurnLeft?.visibility = View.VISIBLE
-            tvTurnLeft.setColorIfChanged(android.graphics.Color.parseColor(if (bydBridge.isLeftTurnOn) "#69F0AE" else "#4DFFFFFF"))
             if (tvTurnRight?.visibility != View.VISIBLE) tvTurnRight?.visibility = View.VISIBLE
-            tvTurnRight.setColorIfChanged(android.graphics.Color.parseColor(if (bydBridge.isRightTurnOn) "#69F0AE" else "#4DFFFFFF"))
+            val anyTurnOn = bydBridge.isLeftTurnOn || bydBridge.isRightTurnOn
+            if (anyTurnOn) {
+                if (!turnBlinkActive) {
+                    turnBlinkActive = true
+                    turnBlinkOn = false
+                    mainHandler.removeCallbacks(turnBlinkRunnable)
+                    mainHandler.post(turnBlinkRunnable)
+                }
+            } else {
+                if (turnBlinkActive) {
+                    turnBlinkActive = false
+                    turnBlinkOn = false
+                    mainHandler.removeCallbacks(turnBlinkRunnable)
+                }
+                tvTurnLeft.setColorIfChanged(TURN_DIM_COLOR)
+                tvTurnRight.setColorIfChanged(TURN_DIM_COLOR)
+            }
         } else {
+            if (turnBlinkActive) {
+                turnBlinkActive = false
+                mainHandler.removeCallbacks(turnBlinkRunnable)
+            }
             if (tvTurnLeft?.visibility != View.GONE) tvTurnLeft?.visibility = View.GONE
             if (tvTurnRight?.visibility != View.GONE) tvTurnRight?.visibility = View.GONE
         }
@@ -1333,6 +1376,7 @@ class OverlayService : Service() {
 
     private fun renderSysStacks(items: List<Pair<String, String>>) {
         val container = containerCpuRam as? LinearLayout ?: return
+        container.setPadding(0, 0, 0, 0)
         val density = resources.displayMetrics.density
         val scalePct = VehicleOverlayConfig.getScale(this)
         val userScale = (scalePct / 100f).coerceIn(0.7f, 2.0f)
@@ -1340,7 +1384,7 @@ class OverlayService : Service() {
         val styleKey = (scalePct shl 2) or (if (isStockBar) 1 else 0)
         val labelSp = (if (isStockBar) 11.0f else 9.5f) * userScale
         val valSp = (if (isStockBar) 14.0f else 12.0f) * userScale
-        val gapPx = (16 * density).toInt()
+        val gapPx = (14 * density).toInt()
 
         // Reuse existing stack views (index 0 is hidden tv_v2_cpu_ram)
         val existingCount = (container.childCount - 1).coerceAtLeast(0)
@@ -1351,7 +1395,7 @@ class OverlayService : Service() {
             for (i in items.indices) {
                 val col = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.START
+                    gravity = Gravity.CENTER_HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1360,13 +1404,17 @@ class OverlayService : Service() {
                     }
                 }
                 val lbl = TextView(this).apply {
+                    tag = "sys_lbl"
                     includeFontPadding = false
+                    gravity = Gravity.CENTER_HORIZONTAL
                     setTextColor(android.graphics.Color.parseColor("#90A4AE"))
                     setTypeface(null, android.graphics.Typeface.BOLD)
                 }
                 val v = TextView(this).apply {
+                    tag = "sys_val"
                     includeFontPadding = false
-                    setTextColor(android.graphics.Color.parseColor("#ECEFF1"))
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setTextColor(currentThemeTextColor)
                     setTypeface(null, android.graphics.Typeface.BOLD)
                 }
                 col.addView(lbl)
@@ -1379,15 +1427,15 @@ class OverlayService : Service() {
             val col = container.getChildAt(i + 1) as? LinearLayout ?: continue
             val lbl = col.getChildAt(0) as? TextView ?: continue
             val v = col.getChildAt(1) as? TextView ?: continue
-            val isNet = items[i].first == "CELL" || items[i].first == "WIFI"
             if (lbl.text?.toString() != items[i].first) {
                 lbl.text = items[i].first
                 resizeNeeded = true
             }
             v.setTextIfChanged(items[i].second)
+            v.setColorIfChanged(currentThemeTextColor)
             if (resizeNeeded) {
-                lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) labelSp * 0.9f else labelSp)
-                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) valSp * 0.80f else valSp)
+                lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, labelSp)
+                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, valSp)
             }
         }
     }
@@ -1768,6 +1816,8 @@ class OverlayService : Service() {
     companion object {
         private const val NOTIFICATION_ID = 2026
         private const val RECONCILE_MS = 3_000L
+        private const val TURN_YELLOW_COLOR = 0xFFFFC107.toInt()
+        private const val TURN_DIM_COLOR = 0x26FFFFFF
         const val ACTION_UPDATE_CONFIG = "com.byd.mapsoverlay.ACTION_UPDATE_CONFIG"
         const val ACTION_RESET_POSITION = "com.byd.mapsoverlay.ACTION_RESET_POSITION"
         const val ACTION_UPDATE_DISTANCE = "com.byd.mapsoverlay.ACTION_UPDATE_DISTANCE"

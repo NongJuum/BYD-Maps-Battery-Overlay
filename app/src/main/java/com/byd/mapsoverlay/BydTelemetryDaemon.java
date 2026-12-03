@@ -74,8 +74,10 @@ public final class BydTelemetryDaemon {
     private static volatile long callbackAcSetpointTs = 0L;
     private static volatile int callbackAcCabinTemp = -1;
     private static volatile long callbackAcCabinTs = 0L;
-    private static volatile long lastClientHeartbeatMs = SystemClock.elapsedRealtime();
+    private static volatile long lastClientHeartbeatMs = 0L;
     private static volatile long lastAutostartAttemptMs = 0L;
+    private static volatile long lastBindingCheckMs = 0L;
+    private static final java.util.concurrent.atomic.AtomicBoolean wakeRecoveryBusy = new java.util.concurrent.atomic.AtomicBoolean(false);
     private static volatile int callbackBsdState = 0;
     private static volatile long callbackBsdTimestampMs = 0L;
 
@@ -858,7 +860,7 @@ public final class BydTelemetryDaemon {
                 if (radarDev == null) radarDev = getDevice("android.hardware.bydauto.radar.BYDAutoRadarDevice", context);
 
                 JSONObject data = new JSONObject();
-                data.put("daemonVersion", 15);
+                data.put("daemonVersion", 16);
                 data.put("uid", android.os.Process.myUid());
                 data.put("source", "BYD SDK + BMS Collector via app_process");
                 data.put("updatedAtMs", SystemClock.elapsedRealtime());
@@ -1218,21 +1220,16 @@ public final class BydTelemetryDaemon {
                     }
                 }
 
-                // Autostart Watchdog: keep OverlayService active whenever vehicle is awake & screen is on (never hijack Kinex via MainActivity)
+                // Autostart & S3 Wake Recovery Watchdog (runs ONLY when screen is ON; never touches 12V during sleep, never touches Kinex)
                 android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 boolean isScreenOn = (pm == null || pm.isInteractive());
-                if (isScreenOn && validSoc && (nowWatchdog - lastClientHeartbeatMs > 25000L) && (nowWatchdog - lastAutostartAttemptMs > 25000L)) {
-                    lastAutostartAttemptMs = nowWatchdog;
-                    try {
-                        Process p = new ProcessBuilder(
-                            "am", "start-foreground-service",
-                            "-f", "0x00000020",
-                            "-n", targetPkg + "/com.byd.mapsoverlay.OverlayService",
-                            "-a", "com.byd.mapsoverlay.ACTION_CAR_WAKE"
-                        ).redirectErrorStream(true).start();
-                        boolean finished = p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
-                        if (!finished) p.destroyForcibly();
-                    } catch (Throwable ignored) {}
+                if (isScreenOn && validSoc) {
+                    boolean clientSilent = (nowWatchdog - lastClientHeartbeatMs > 10_000L);
+                    boolean timeForAccCheck = (nowWatchdog - lastBindingCheckMs >= 15_000L);
+                    if ((clientSilent || timeForAccCheck) && (nowWatchdog - lastAutostartAttemptMs >= 15_000L)) {
+                        lastBindingCheckMs = nowWatchdog;
+                        triggerWakeOrUnstickIfNeeded(targetPkg, clientSilent, nowWatchdog);
+                    }
                 }
 
                 long now = SystemClock.elapsedRealtime();
@@ -1251,6 +1248,66 @@ public final class BydTelemetryDaemon {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    private static void triggerWakeOrUnstickIfNeeded(String targetPkg, boolean clientSilent, long nowMs) {
+        if (!wakeRecoveryBusy.compareAndSet(false, true)) return;
+        Thread worker = new Thread(() -> {
+            try {
+                String svc = targetPkg + "/com.byd.mapsoverlay.OverlayAccessibilityService";
+                boolean stuckInBinding = false;
+                boolean boundOk = false;
+                try {
+                    Process dp = new ProcessBuilder("dumpsys", "accessibility").redirectErrorStream(true).start();
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader r = new BufferedReader(new InputStreamReader(dp.getInputStream()))) {
+                        String line;
+                        int n = 0;
+                        while ((line = r.readLine()) != null && n++ < 40) sb.append(line).append('\n');
+                    }
+                    if (!dp.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) dp.destroyForcibly();
+                    String dump = sb.toString();
+                    int bIdx = dump.indexOf("Binding services:");
+                    int eIdx = dump.indexOf("Enabled services:");
+                    String boundPart = eIdx > 0 ? dump.substring(0, eIdx) : dump;
+                    String bindingPart = bIdx >= 0 ? dump.substring(bIdx) : "";
+                    stuckInBinding = bindingPart.contains(svc);
+                    boundOk = boundPart.contains("BYD Overlay");
+                } catch (Throwable ignored) {}
+
+                if (!clientSilent && !stuckInBinding && boundOk) {
+                    return;
+                }
+                lastAutostartAttemptMs = SystemClock.elapsedRealtime();
+                log("Wake/Acc recovery triggered: clientSilent=" + clientSilent + ", stuckInBinding=" + stuckInBinding + ", boundOk=" + boundOk);
+
+                StringBuilder sh = new StringBuilder();
+                sh.append("PKG=").append(targetPkg).append("; ");
+                sh.append("SVC=\"$PKG/com.byd.mapsoverlay.OverlayAccessibilityService\"; ");
+                sh.append("CUR=$(settings get secure enabled_accessibility_services); ");
+                if (stuckInBinding) {
+                    sh.append("am force-stop \"$PKG\"; sleep 0.5; ");
+                }
+                sh.append("am start -n \"$PKG/com.byd.mapsoverlay.AutostartActivity\" -f 0x10018020 >/dev/null 2>&1; ");
+                if (stuckInBinding || !boundOk) {
+                    sh.append("sleep 1.5; ");
+                    sh.append("WITHOUT=$(echo \"$CUR\" | tr ':' '\\n' | grep -v \"^$SVC$\" | paste -sd ':' -); ");
+                    sh.append("settings put secure enabled_accessibility_services \"$WITHOUT\"; ");
+                    sh.append("sleep 0.4; ");
+                    sh.append("if [ -n \"$WITHOUT\" ]; then NEXT=\"$WITHOUT:$SVC\"; else NEXT=\"$SVC\"; fi; ");
+                    sh.append("settings put secure enabled_accessibility_services \"$NEXT\"; ");
+                    sh.append("settings put secure accessibility_enabled 1; ");
+                }
+                Process rec = new ProcessBuilder("sh", "-c", sh.toString()).redirectErrorStream(true).start();
+                if (!rec.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) rec.destroyForcibly();
+            } catch (Throwable t) {
+                log("Wake/Acc recovery error: " + t);
+            } finally {
+                wakeRecoveryBusy.set(false);
+            }
+        }, "BydWakeRecovery");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private static String readTail(String path, int maxBytes) {
@@ -1471,7 +1528,7 @@ public final class BydTelemetryDaemon {
     private static JSONObject unavailable(String reason) {
         JSONObject data = new JSONObject();
         try {
-            data.put("daemonVersion", 15);
+            data.put("daemonVersion", 16);
             data.put("status", "UNAVAILABLE");
             data.put("error", reason == null ? "" : reason);
             data.put("uid", android.os.Process.myUid());
@@ -1535,7 +1592,7 @@ public final class BydTelemetryDaemon {
             while ((line = reader.readLine()) != null && !line.isEmpty()) {}
 
             if (reqLine != null && reqLine.startsWith("GET /reload")) {
-                byte[] body = "{\"status\":\"RELOADING\",\"daemonVersion\":15}".getBytes(StandardCharsets.UTF_8);
+                byte[] body = "{\"status\":\"RELOADING\",\"daemonVersion\":16}".getBytes(StandardCharsets.UTF_8);
                 OutputStream out = c.getOutputStream();
                 String headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
                         + "Cache-Control: no-store\r\nContent-Length: " + body.length
