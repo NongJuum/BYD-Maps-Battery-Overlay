@@ -291,66 +291,90 @@ public final class BydTelemetryDaemon {
     }
 
     /**
-     * Lightweight 250ms watcher for Turn Signals, Hazard, Headlight, and AUTO light state.
-     * Uses verified BYD DiLink 3 BYDAutoLightDevice APIs:
-     *   getLightStatus(1=SIDE, 2=LOW_BEAM, 3=HIGH_BEAM, 4=LEFT_TURN, 5=RIGHT_TURN) -> 1=ON, 0=OFF
-     *   getDoubleFlashLightState() -> 1=DOUBLE_FLASH_ON, 2=DOUBLE_FLASH_OFF
-     *   getTurnLightFlashState() / getTurnLightState() -> 2,3=Left; 4,5=Right; >=6=Hazard/Emerg
+     * Lightweight watcher for Turn Signals, Hazard, Headlight, and AUTO light state.
+     * Caches reflection Method handles and only updates snapshot on state change.
      */
     private static void lightPollLoop(Context context) {
         Object light = null;
+        Method mTurnFlash = null, mTurnLight = null, mDoubleFlash = null, mLightStatus = null, mLightAuto = null;
+        int prevSig = Integer.MIN_VALUE;
         while (!Thread.currentThread().isInterrupted()) {
-            long sleepMs = 250L;
+            long sleepMs = 450L;
             try {
                 android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null && !pm.isInteractive()) {
-                    sleepMs = 2000L;
+                    sleepMs = 2500L;
                 } else {
                     if (light == null) {
                         light = getDevice("android.hardware.bydauto.light.BYDAutoLightDevice", context);
+                        if (light != null) {
+                            Class<?> c = light.getClass();
+                            try { mTurnFlash = c.getMethod("getTurnLightFlashState"); } catch (Throwable ignored) {}
+                            try { mTurnLight = c.getMethod("getTurnLightState"); } catch (Throwable ignored) {}
+                            try { mDoubleFlash = c.getMethod("getDoubleFlashLightState"); } catch (Throwable ignored) {}
+                            try { mLightStatus = c.getMethod("getLightStatus", int.class); } catch (Throwable ignored) {}
+                            try { mLightAuto = c.getMethod("getLightAutoStatus"); } catch (Throwable ignored) {}
+                        }
                     }
                     if (light != null) {
-                        Integer turnFlash = integer(light, "getTurnLightFlashState");
-                        if (turnFlash != null) fastTurnFlashState = turnFlash;
-                        Integer turnLight = integer(light, "getTurnLightState");
-                        if (turnLight != null) fastTurnLightState = turnLight;
-                        Integer doubleFlash = integer(light, "getDoubleFlashLightState");
-                        if (doubleFlash != null) fastDoubleFlashState = doubleFlash;
+                        if (mTurnFlash != null) {
+                            Object v = mTurnFlash.invoke(light);
+                            if (v instanceof Number) fastTurnFlashState = ((Number) v).intValue();
+                        }
+                        if (mTurnLight != null) {
+                            Object v = mTurnLight.invoke(light);
+                            if (v instanceof Number) fastTurnLightState = ((Number) v).intValue();
+                        }
+                        if (mDoubleFlash != null) {
+                            Object v = mDoubleFlash.invoke(light);
+                            if (v instanceof Number) fastDoubleFlashState = ((Number) v).intValue();
+                        }
+                        int sideSt = 0, lowSt = 0, highSt = 0, leftSig = 0, rightSig = 0;
+                        if (mLightStatus != null) {
+                            Object s1 = mLightStatus.invoke(light, 1); if (s1 instanceof Number) sideSt = ((Number) s1).intValue();
+                            Object s2 = mLightStatus.invoke(light, 2); if (s2 instanceof Number) lowSt = ((Number) s2).intValue();
+                            Object s3 = mLightStatus.invoke(light, 3); if (s3 instanceof Number) highSt = ((Number) s3).intValue();
+                            Object s4 = mLightStatus.invoke(light, 4); if (s4 instanceof Number) leftSig = ((Number) s4).intValue();
+                            Object s5 = mLightStatus.invoke(light, 5); if (s5 instanceof Number) rightSig = ((Number) s5).intValue();
+                        }
+                        fastHeadLightState = (highSt == 1) ? 3 : ((lowSt == 1) ? 2 : ((sideSt == 1) ? 1 : 0));
 
-                        Integer sideSt = integerWithIntArg(light, "getLightStatus", 1);
-                        Integer lowSt = integerWithIntArg(light, "getLightStatus", 2);
-                        Integer highSt = integerWithIntArg(light, "getLightStatus", 3);
-                        Integer leftSig = integerWithIntArg(light, "getLightStatus", 4);
-                        Integer rightSig = integerWithIntArg(light, "getLightStatus", 5);
-
-                        boolean highOn = (highSt != null && highSt == 1);
-                        boolean lowOn = (lowSt != null && lowSt == 1);
-                        boolean sideOn = (sideSt != null && sideSt == 1);
-                        fastHeadLightState = highOn ? 3 : (lowOn ? 2 : (sideOn ? 1 : 0));
-
-                        Integer autoSt = integer(light, "getLightAutoStatus");
-                        fastAutoLightState = (autoSt != null && (autoSt == 1 || autoSt == 2)) ? autoSt : 0;
+                        if (mLightAuto != null) {
+                            Object av = mLightAuto.invoke(light);
+                            int autoSt = (av instanceof Number) ? ((Number) av).intValue() : 0;
+                            fastAutoLightState = (autoSt == 1 || autoSt == 2) ? autoSt : 0;
+                        }
 
                         boolean hazard = (fastDoubleFlashState == 1) || (fastTurnFlashState >= 6);
-                        fastLeftTurn = hazard || (leftSig != null && leftSig == 1)
+                        fastLeftTurn = hazard || (leftSig == 1)
                                 || fastTurnFlashState == 2 || fastTurnFlashState == 3
                                 || fastTurnLightState == 2 || fastTurnLightState == 3;
-                        fastRightTurn = hazard || (rightSig != null && rightSig == 1)
+                        fastRightTurn = hazard || (rightSig == 1)
                                 || fastTurnFlashState == 4 || fastTurnFlashState == 5
                                 || fastTurnLightState == 4 || fastTurnLightState == 5;
 
-                        JSONObject cur = snapshot;
-                        if (cur != null && !"UNAVAILABLE".equals(cur.optString("status"))) {
-                            synchronized (BydTelemetryDaemon.class) {
-                                cur.put("turnFlashState", fastTurnFlashState);
-                                cur.put("turnLightState", fastTurnLightState);
-                                cur.put("doubleFlashState", fastDoubleFlashState);
-                                cur.put("leftTurn", fastLeftTurn);
-                                cur.put("rightTurn", fastRightTurn);
-                                cur.put("isLeftTurn", fastLeftTurn);
-                                cur.put("isRightTurn", fastRightTurn);
-                                cur.put("headLightState", fastHeadLightState);
-                                cur.put("autoLightState", fastAutoLightState);
+                        if (fastLeftTurn || fastRightTurn || fastTurnLightState > 1 || fastTurnFlashState > 1) {
+                            sleepMs = 220L;
+                        }
+
+                        int sig = (fastTurnFlashState << 20) ^ (fastTurnLightState << 16)
+                                ^ (fastDoubleFlashState << 12) ^ (fastHeadLightState << 8)
+                                ^ (fastAutoLightState << 4) ^ (fastLeftTurn ? 2 : 0) ^ (fastRightTurn ? 1 : 0);
+                        if (sig != prevSig) {
+                            prevSig = sig;
+                            JSONObject cur = snapshot;
+                            if (cur != null && !"UNAVAILABLE".equals(cur.optString("status"))) {
+                                synchronized (BydTelemetryDaemon.class) {
+                                    cur.put("turnFlashState", fastTurnFlashState);
+                                    cur.put("turnLightState", fastTurnLightState);
+                                    cur.put("doubleFlashState", fastDoubleFlashState);
+                                    cur.put("leftTurn", fastLeftTurn);
+                                    cur.put("rightTurn", fastRightTurn);
+                                    cur.put("isLeftTurn", fastLeftTurn);
+                                    cur.put("isRightTurn", fastRightTurn);
+                                    cur.put("headLightState", fastHeadLightState);
+                                    cur.put("autoLightState", fastAutoLightState);
+                                }
                             }
                         }
                     }
@@ -682,6 +706,11 @@ public final class BydTelemetryDaemon {
 
         while (!Thread.currentThread().isInterrupted()) {
             try {
+                android.os.PowerManager pmSleep = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (pmSleep != null && !pmSleep.isInteractive()) {
+                    try { Thread.sleep(5000L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    continue;
+                }
                 if (ota == null) ota = getDevice("android.hardware.bydauto.ota.BYDAutoOtaDevice", context);
                 if (radarDev == null) {
                     radarDev = getDevice("android.hardware.bydauto.radar.BYDAutoRadarDevice", context);
@@ -805,6 +834,11 @@ public final class BydTelemetryDaemon {
 
         while (!Thread.currentThread().isInterrupted()) {
             try {
+                android.os.PowerManager pmSleep = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (pmSleep != null && !pmSleep.isInteractive()) {
+                    try { Thread.sleep(5000L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    continue;
+                }
                 if (statistic == null) {
                     statistic = getDevice("android.hardware.bydauto.statistic.BYDAutoStatisticDevice", context);
                     if (statistic != null) registerStatisticListener(statistic);
@@ -824,7 +858,7 @@ public final class BydTelemetryDaemon {
                 if (radarDev == null) radarDev = getDevice("android.hardware.bydauto.radar.BYDAutoRadarDevice", context);
 
                 JSONObject data = new JSONObject();
-                data.put("daemonVersion", 13);
+                data.put("daemonVersion", 15);
                 data.put("uid", android.os.Process.myUid());
                 data.put("source", "BYD SDK + BMS Collector via app_process");
                 data.put("updatedAtMs", SystemClock.elapsedRealtime());
@@ -1437,7 +1471,7 @@ public final class BydTelemetryDaemon {
     private static JSONObject unavailable(String reason) {
         JSONObject data = new JSONObject();
         try {
-            data.put("daemonVersion", 13);
+            data.put("daemonVersion", 15);
             data.put("status", "UNAVAILABLE");
             data.put("error", reason == null ? "" : reason);
             data.put("uid", android.os.Process.myUid());
@@ -1450,13 +1484,16 @@ public final class BydTelemetryDaemon {
         ServerSocket server = new ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1"));
         activeServerSocket = server;
         server.setSoTimeout(1000);
+        java.util.concurrent.ExecutorService httpPool = java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+            Thread t = new Thread(r, "BydHttpPool");
+            t.setDaemon(true);
+            return t;
+        });
         log("HTTP telemetry endpoint listening on 127.0.0.1:" + PORT);
         while (true) {
             try {
                 final Socket client = server.accept();
-                Thread worker = new Thread(() -> handleClient(client), "BydHttpClient");
-                worker.setDaemon(true);
-                worker.start();
+                httpPool.execute(() -> handleClient(client));
             } catch (java.net.SocketTimeoutException ignored) {
             } catch (Throwable t) {
                 log("HTTP accept error: " + t);
@@ -1498,7 +1535,7 @@ public final class BydTelemetryDaemon {
             while ((line = reader.readLine()) != null && !line.isEmpty()) {}
 
             if (reqLine != null && reqLine.startsWith("GET /reload")) {
-                byte[] body = "{\"status\":\"RELOADING\",\"daemonVersion\":13}".getBytes(StandardCharsets.UTF_8);
+                byte[] body = "{\"status\":\"RELOADING\",\"daemonVersion\":15}".getBytes(StandardCharsets.UTF_8);
                 OutputStream out = c.getOutputStream();
                 String headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
                         + "Cache-Control: no-store\r\nContent-Length: " + body.length

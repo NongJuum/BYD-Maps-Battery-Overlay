@@ -203,6 +203,8 @@ class OverlayService : Service() {
 
     private fun enterDormant() {
         dormant = true
+        mainHandler.removeCallbacks(reconcileTick)
+        flushDataUsageIfDirty()
         clearAllPulseAlerts()
         systemStatusManager?.stopMonitoring()
         bydBridge.stopListening()
@@ -214,6 +216,8 @@ class OverlayService : Service() {
         bydBridge.startListening()
         systemStatusManager?.startMonitoring()
         ensureOverlayAttachedAndVisible()
+        mainHandler.removeCallbacks(reconcileTick)
+        mainHandler.postDelayed(reconcileTick, RECONCILE_MS)
     }
 
     /** True when the window is missing, dead, or built on a stale/absent accessibility token. */
@@ -228,21 +232,27 @@ class OverlayService : Service() {
 
     private val reconcileTick = object : Runnable {
         override fun run() {
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            if (pm != null && !pm.isInteractive) {
+                enterDormant()
+                return
+            }
+            if (dormant) return
             try {
-                if (!dormant) {
-                    if (overlayNeedsRecreate()) {
-                        ensureOverlayAttachedAndVisible()
-                    } else if (overlayView?.visibility != View.VISIBLE) {
-                        overlayView?.visibility = View.VISIBLE
-                    }
-                    if (OverlayAccessibilityService.instance == null) {
-                        AutoPermissionHelper.recoverStuckAccessibilityBinding(this@OverlayService)
-                    }
+                if (overlayNeedsRecreate()) {
+                    ensureOverlayAttachedAndVisible()
+                } else if (overlayView?.visibility != View.VISIBLE) {
+                    overlayView?.visibility = View.VISIBLE
+                }
+                if (OverlayAccessibilityService.instance == null) {
+                    AutoPermissionHelper.recoverStuckAccessibilityBinding(this@OverlayService)
                 }
             } catch (t: Throwable) {
                 android.util.Log.w("OverlayService", "reconcile failed: ${t.message}")
             }
-            mainHandler.postDelayed(this, RECONCILE_MS)
+            if (!dormant) {
+                mainHandler.postDelayed(this, RECONCILE_MS)
+            }
         }
     }
 
@@ -460,15 +470,18 @@ class OverlayService : Service() {
 
         windowParams = null
         attachedAccService = null
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            (if (isStockBar) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
+
         for (layoutType in candidateTypes) {
             val params = WindowManager.LayoutParams(
                 initialW,
                 initialH,
                 layoutType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                baseFlags,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -808,6 +821,7 @@ class OverlayService : Service() {
                 lp.width = WindowManager.LayoutParams.WRAP_CONTENT
                 lp.height = statusBarHeightPx
                 lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 lp.x = 0
                 lp.y = 6
                 try {
@@ -843,6 +857,7 @@ class OverlayService : Service() {
                 lp.width = WindowManager.LayoutParams.WRAP_CONTENT
                 lp.height = WindowManager.LayoutParams.WRAP_CONTENT
                 lp.gravity = Gravity.TOP or Gravity.START
+                lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
                 lp.x = sharedPreferences.getInt("overlay_x", 245)
                 lp.y = sharedPreferences.getInt("overlay_y", 32)
                 try {
@@ -942,35 +957,34 @@ class OverlayService : Service() {
         }
     }
 
+    private fun TextView?.setTextIfChanged(value: String) {
+        if (this != null && this.text?.toString() != value) this.text = value
+    }
+
+    private fun TextView?.setColorIfChanged(color: Int) {
+        if (this != null && this.currentTextColor != color) this.setTextColor(color)
+    }
+
+    private var cachedHeadlightIcon: android.graphics.drawable.Drawable? = null
+    private var lastHeadlightKey: Int = Int.MIN_VALUE
+
     private fun updateTelemetryDisplay(soc: Double, consumption: Double) {
-        if (soc > 0.0) {
-            tvSoc?.text = "${soc.toInt()}%"
-        } else {
-            tvSoc?.text = "--%"
-        }
+        tvSoc.setTextIfChanged(if (soc > 0.0) "${soc.toInt()}%" else "--%")
 
         val kwh = bydBridge.remainEnergyKwh
-        if (kwh > 0.0) {
-            tvKwh?.text = String.format("%.1f kWh", kwh)
-        } else {
-            tvKwh?.text = "-- kWh"
-        }
+        tvKwh.setTextIfChanged(if (kwh > 0.0) String.format("%.1f kWh", kwh) else "-- kWh")
 
         // Real range from live consumption or cluster driving range (Strictly real data only)
         val realRange = bydBridge.realRangeKm
-        if (realRange > 0.0) {
-            tvRealRange?.text = "${realRange.toInt()} km"
-        } else if (bydBridge.elecRangeKm > 0) {
-            tvRealRange?.text = "${bydBridge.elecRangeKm} km"
-        } else {
-            tvRealRange?.text = "-- km"
-        }
+        tvRealRange.setTextIfChanged(
+            when {
+                realRange > 0.0 -> "${realRange.toInt()} km"
+                bydBridge.elecRangeKm > 0 -> "${bydBridge.elecRangeKm} km"
+                else -> "-- km"
+            }
+        )
 
-        if (bydBridge.elecRangeKm > 0) {
-            tvDashRange?.text = "${bydBridge.elecRangeKm} km"
-        } else {
-            tvDashRange?.text = "-- km"
-        }
+        tvDashRange.setTextIfChanged(if (bydBridge.elecRangeKm > 0) "${bydBridge.elecRangeKm} km" else "-- km")
 
         // HV Main Battery Temperature (Configurable: Max/Min, Avg, Max, Min) & Cell Voltage
         val hvTempMode = VehicleOverlayConfig.getHvBattTempMode(this)
@@ -986,7 +1000,7 @@ class OverlayService : Service() {
             Math.round(bydBridge.hvBattTempMaxC - bydBridge.hvBattTempMinC).toInt().coerceAtLeast(0)
         } else 0
         val hvDeltaSuffix = if (hvDeltaT >= 2) " (Δ${hvDeltaT}°)" else ""
-        tvHvTemp?.text = "$hvIcon${bydBridge.getFormattedHvBattTemp(hvTempMode)}$hvDeltaSuffix"
+        tvHvTemp.setTextIfChanged("$hvIcon${bydBridge.getFormattedHvBattTemp(hvTempMode)}$hvDeltaSuffix")
         val hvTempColor = when {
             !hasHvTemp -> currentThemeTextColor
             hvTempVal >= 55.0 -> android.graphics.Color.parseColor("#FF5252") // Critical LFP
@@ -995,14 +1009,14 @@ class OverlayService : Service() {
             hvTempVal < 15.0 -> android.graphics.Color.parseColor("#40C4FF") // Cold LFP
             else -> currentThemeTextColor // Optimal (15-39°C)
         }
-        tvHvTemp?.setTextColor(hvTempColor)
+        tvHvTemp.setColorIfChanged(hvTempColor)
         viewSocBar?.setPercent(soc.toInt())
         viewRangeBar?.setPercent(soc.toInt())
 
         if (bydBridge.cellVoltMaxV > 0.0 && bydBridge.cellVoltMinV > 0.0) {
             val deltaMv = Math.round((bydBridge.cellVoltMaxV - bydBridge.cellVoltMinV) * 1000.0).toInt().coerceAtLeast(0)
-            tvCellVolt?.text = String.format("%.3f/%.3fV Δ%dmV", bydBridge.cellVoltMaxV, bydBridge.cellVoltMinV, deltaMv)
-            tvCellVolt?.setTextColor(
+            tvCellVolt.setTextIfChanged(String.format("%.3f/%.3fV Δ%dmV", bydBridge.cellVoltMaxV, bydBridge.cellVoltMinV, deltaMv))
+            tvCellVolt.setColorIfChanged(
                 when {
                     deltaMv >= 50 -> android.graphics.Color.parseColor("#FF5252")
                     deltaMv >= 30 -> android.graphics.Color.parseColor("#FFB74D")
@@ -1010,13 +1024,13 @@ class OverlayService : Service() {
                 }
             )
         } else {
-            tvCellVolt?.text = "--/--V"
-            tvCellVolt?.setTextColor(currentThemeTextColor)
+            tvCellVolt.setTextIfChanged("--/--V")
+            tvCellVolt.setColorIfChanged(currentThemeTextColor)
         }
 
         if (consumption > 0.0) {
-            tvConsumption?.text = String.format("%.1f", consumption)
-            tvConsumption?.setTextColor(
+            tvConsumption.setTextIfChanged(String.format("%.1f", consumption))
+            tvConsumption.setColorIfChanged(
                 when {
                     consumption < 12.0 -> android.graphics.Color.parseColor("#69F0AE") // Eco
                     consumption > 16.0 -> android.graphics.Color.parseColor("#FFB74D") // Heavy
@@ -1024,15 +1038,15 @@ class OverlayService : Service() {
                 }
             )
         } else {
-            tvConsumption?.text = "--"
-            tvConsumption?.setTextColor(currentThemeTextColor)
+            tvConsumption.setTextIfChanged("--")
+            tvConsumption.setColorIfChanged(currentThemeTextColor)
         }
 
         if (bydBridge.instantPowerKw in -200.0..300.0 && bydBridge.instantPowerKw != 0.0) {
             val kw = bydBridge.instantPowerKw
-            tvInstPower?.text = String.format("%.1f kW", kw)
+            tvInstPower.setTextIfChanged(String.format("%.1f kW", kw))
             viewPowerBar?.setPowerKw(kw)
-            tvInstPower?.setTextColor(
+            tvInstPower.setColorIfChanged(
                 when {
                     kw < -0.5 -> android.graphics.Color.parseColor("#69F0AE") // Regen
                     kw > 30.0 -> android.graphics.Color.parseColor("#FFB74D") // High Power
@@ -1040,13 +1054,13 @@ class OverlayService : Service() {
                 }
             )
         } else {
-            tvInstPower?.text = "-- kW"
+            tvInstPower.setTextIfChanged("-- kW")
             viewPowerBar?.setPowerKw(0.0)
-            tvInstPower?.setTextColor(currentThemeTextColor)
+            tvInstPower.setColorIfChanged(currentThemeTextColor)
         }
 
-        tvOutTemp?.text = if (bydBridge.outsideTemperatureC != 0) "${bydBridge.outsideTemperatureC}°C" else "--°C"
-        tvSoh?.text = if (bydBridge.sohPercent in 1..100) "${bydBridge.sohPercent}%" else "--%"
+        tvOutTemp.setTextIfChanged(if (bydBridge.outsideTemperatureC != 0) "${bydBridge.outsideTemperatureC}°C" else "--°C")
+        tvSoh.setTextIfChanged(if (bydBridge.sohPercent in 1..100) "${bydBridge.sohPercent}%" else "--%")
         val v12 = bydBridge.aux12vVoltage
         val minDip = bydBridge.aux12vMinDipV
         val dipStr = if (minDip > 0.0) String.format(" [%.1fV]", minDip) else ""
@@ -1056,16 +1070,16 @@ class OverlayService : Service() {
         view12vDot?.setHealthy(!is12vCritical)
         when {
             is12vCritical -> {
-                tv12v?.text = if (v12 > 0.0) String.format("⚠️ %.1fV%s", v12, dipStr) else "⚠️ --V$dipStr"
-                tv12v?.setTextColor(android.graphics.Color.parseColor("#FF5252"))
+                tv12v.setTextIfChanged(if (v12 > 0.0) String.format("⚠️ %.1fV%s", v12, dipStr) else "⚠️ --V$dipStr")
+                tv12v.setColorIfChanged(android.graphics.Color.parseColor("#FF5252"))
             }
             is12vFair -> {
-                tv12v?.text = if (v12 > 0.0) String.format("%.1fV%s", v12, dipStr) else "--V"
-                tv12v?.setTextColor(android.graphics.Color.parseColor("#FFD54F"))
+                tv12v.setTextIfChanged(if (v12 > 0.0) String.format("%.1fV%s", v12, dipStr) else "--V")
+                tv12v.setColorIfChanged(android.graphics.Color.parseColor("#FFD54F"))
             }
             else -> {
-                tv12v?.text = if (v12 > 0.0) String.format("%.1fV%s", v12, dipStr) else "--V"
-                tv12v?.setTextColor(currentThemeTextColor)
+                tv12v.setTextIfChanged(if (v12 > 0.0) String.format("%.1fV%s", v12, dipStr) else "--V")
+                tv12v.setColorIfChanged(currentThemeTextColor)
             }
         }
         updatePulseAlert(tv12v, is12vCritical)
@@ -1079,18 +1093,16 @@ class OverlayService : Service() {
         val maxAxleDelta = if (VehicleOverlayConfig.isShowTpmsDeltaAlert(this)) maxOf(flFrDelta, rlRrDelta) else 0
         val hasTpmsAlert = hasLowTire || maxAxleDelta >= 25
         val tpmsBaseText = bydBridge.getFormattedTpms(tpmsUnit)
-        tvTpms?.text = when {
-            maxAxleDelta >= 25 -> "⚠️ $tpmsBaseText (Δ${maxAxleDelta})"
-            hasLowTire -> "⚠️ $tpmsBaseText"
-            else -> tpmsBaseText
-        }
-        tvTpms?.setTextColor(if (hasTpmsAlert) android.graphics.Color.parseColor("#FF5252") else currentThemeTextColor)
+        tvTpms.setTextIfChanged(
+            when {
+                maxAxleDelta >= 25 -> "⚠️ $tpmsBaseText (Δ${maxAxleDelta})"
+                hasLowTire -> "⚠️ $tpmsBaseText"
+                else -> tpmsBaseText
+            }
+        )
+        tvTpms.setColorIfChanged(if (hasTpmsAlert) android.graphics.Color.parseColor("#FF5252") else currentThemeTextColor)
         updatePulseAlert(tvTpms, hasTpmsAlert)
-        if (bydBridge.totalMileageKm > 0) {
-            tvOdo?.text = String.format("%.0f km", bydBridge.totalMileageKm)
-        } else {
-            tvOdo?.text = "-- km"
-        }
+        tvOdo.setTextIfChanged(if (bydBridge.totalMileageKm > 0) String.format("%.0f km", bydBridge.totalMileageKm) else "-- km")
         val sysItems = mutableListOf<Pair<String, String>>()
         if (VehicleOverlayConfig.isShowCpu(this)) {
             sysItems.add("CPU" to "${getCpuUsagePercent()}%")
@@ -1110,41 +1122,44 @@ class OverlayService : Service() {
         // Turn signals (◀ Left / ▶ Right)
         val showTurns = VehicleOverlayConfig.isShowTurnSignals(this)
         if (showTurns) {
-            tvTurnLeft?.visibility = View.VISIBLE
-            tvTurnLeft?.setTextColor(android.graphics.Color.parseColor(if (bydBridge.isLeftTurnOn) "#69F0AE" else "#4DFFFFFF"))
-            tvTurnRight?.visibility = View.VISIBLE
-            tvTurnRight?.setTextColor(android.graphics.Color.parseColor(if (bydBridge.isRightTurnOn) "#69F0AE" else "#4DFFFFFF"))
+            if (tvTurnLeft?.visibility != View.VISIBLE) tvTurnLeft?.visibility = View.VISIBLE
+            tvTurnLeft.setColorIfChanged(android.graphics.Color.parseColor(if (bydBridge.isLeftTurnOn) "#69F0AE" else "#4DFFFFFF"))
+            if (tvTurnRight?.visibility != View.VISIBLE) tvTurnRight?.visibility = View.VISIBLE
+            tvTurnRight.setColorIfChanged(android.graphics.Color.parseColor(if (bydBridge.isRightTurnOn) "#69F0AE" else "#4DFFFFFF"))
         } else {
-            tvTurnLeft?.visibility = View.GONE
-            tvTurnRight?.visibility = View.GONE
+            if (tvTurnLeft?.visibility != View.GONE) tvTurnLeft?.visibility = View.GONE
+            if (tvTurnRight?.visibility != View.GONE) tvTurnRight?.visibility = View.GONE
         }
 
-        // Headlight / AUTO indicator (automotive icon on top, optional AUTO label below)
+        // Headlight / AUTO indicator (cached VectorDrawable — zero XML re-inflation per tick)
         if (VehicleOverlayConfig.isShowHeadlight(this)) {
             val autoOn = bydBridge.autoLightState == 1 || bydBridge.autoLightState == 2
             val headOn = bydBridge.headLightState > 0
-            tvHeadlight?.visibility = View.VISIBLE
-            val tint = when {
-                autoOn && headOn -> android.graphics.Color.parseColor("#69F0AE")
-                autoOn -> android.graphics.Color.parseColor("#80CBC4")
-                headOn -> android.graphics.Color.parseColor("#FFD54F")
-                else -> android.graphics.Color.parseColor("#4DFFFFFF")
-            }
-            val icon = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_headlight_low)?.mutate()
-            if (icon != null) {
-                androidx.core.graphics.drawable.DrawableCompat.setTint(icon, tint)
-                val sz = ((if (autoOn) 16 else 20) * resources.displayMetrics.density).toInt()
-                icon.setBounds(0, 0, sz, sz)
-                if (autoOn) {
-                    tvHeadlight?.setCompoundDrawables(null, icon, null, null)
-                } else {
-                    tvHeadlight?.setCompoundDrawables(icon, null, null, null)
+            if (tvHeadlight?.visibility != View.VISIBLE) tvHeadlight?.visibility = View.VISIBLE
+            val headKey = (if (autoOn) 0x10 else 0) or bydBridge.headLightState
+            if (headKey != lastHeadlightKey || cachedHeadlightIcon == null) {
+                lastHeadlightKey = headKey
+                val tint = when {
+                    autoOn && headOn -> android.graphics.Color.parseColor("#69F0AE")
+                    autoOn -> android.graphics.Color.parseColor("#80CBC4")
+                    headOn -> android.graphics.Color.parseColor("#FFD54F")
+                    else -> android.graphics.Color.parseColor("#4DFFFFFF")
                 }
+                val icon = cachedHeadlightIcon ?: androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_headlight_low)?.mutate()?.also {
+                    cachedHeadlightIcon = it
+                }
+                if (icon != null) {
+                    androidx.core.graphics.drawable.DrawableCompat.setTint(icon, tint)
+                    val sz = ((if (autoOn) 16 else 20) * resources.displayMetrics.density).toInt()
+                    icon.setBounds(0, 0, sz, sz)
+                    if (autoOn) tvHeadlight?.setCompoundDrawables(null, icon, null, null)
+                    else tvHeadlight?.setCompoundDrawables(icon, null, null, null)
+                }
+                tvHeadlight.setTextIfChanged(if (autoOn) "AUTO" else "")
+                tvHeadlight.setColorIfChanged(tint)
             }
-            tvHeadlight?.text = if (autoOn) "AUTO" else ""
-            tvHeadlight?.setTextColor(tint)
         } else {
-            tvHeadlight?.visibility = View.GONE
+            if (tvHeadlight?.visibility != View.GONE) tvHeadlight?.visibility = View.GONE
         }
         val gearStr = bydBridge.currentGear
         if (gearStr != lastGearStr) {
@@ -1170,7 +1185,7 @@ class OverlayService : Service() {
                 }
             }
         }
-        tvSpeed?.text = "${bydBridge.vehicleSpeedKmH} km/h"
+        tvSpeed.setTextIfChanged("${bydBridge.vehicleSpeedKmH} km/h")
 
         val isDashcamActive = bydBridge.isDashcamRecording || (systemStatusManager?.currentData?.isCameraActive == true)
         if (isDashcamActive != lastDashcamActive) {
@@ -1314,18 +1329,24 @@ class OverlayService : Service() {
         }
     }
 
+    private var lastSysStackStyleKey: Int = 0
+
     private fun renderSysStacks(items: List<Pair<String, String>>) {
         val container = containerCpuRam as? LinearLayout ?: return
         val density = resources.displayMetrics.density
-        val userScale = (VehicleOverlayConfig.getScale(this) / 100f).coerceIn(0.7f, 2.0f)
+        val scalePct = VehicleOverlayConfig.getScale(this)
+        val userScale = (scalePct / 100f).coerceIn(0.7f, 2.0f)
         val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
+        val styleKey = (scalePct shl 2) or (if (isStockBar) 1 else 0)
         val labelSp = (if (isStockBar) 11.0f else 9.5f) * userScale
         val valSp = (if (isStockBar) 14.0f else 12.0f) * userScale
         val gapPx = (16 * density).toInt()
 
         // Reuse existing stack views (index 0 is hidden tv_v2_cpu_ram)
         val existingCount = (container.childCount - 1).coerceAtLeast(0)
+        var resizeNeeded = (styleKey != lastSysStackStyleKey)
         if (existingCount != items.size) {
+            resizeNeeded = true
             while (container.childCount > 1) container.removeViewAt(container.childCount - 1)
             for (i in items.indices) {
                 val col = LinearLayout(this).apply {
@@ -1353,15 +1374,21 @@ class OverlayService : Service() {
                 container.addView(col)
             }
         }
+        lastSysStackStyleKey = styleKey
         for (i in items.indices) {
             val col = container.getChildAt(i + 1) as? LinearLayout ?: continue
             val lbl = col.getChildAt(0) as? TextView ?: continue
             val v = col.getChildAt(1) as? TextView ?: continue
             val isNet = items[i].first == "CELL" || items[i].first == "WIFI"
-            lbl.text = items[i].first
-            lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) labelSp * 0.9f else labelSp)
-            v.text = items[i].second
-            v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) valSp * 0.80f else valSp)
+            if (lbl.text?.toString() != items[i].first) {
+                lbl.text = items[i].first
+                resizeNeeded = true
+            }
+            v.setTextIfChanged(items[i].second)
+            if (resizeNeeded) {
+                lbl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) labelSp * 0.9f else labelSp)
+                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (isNet) valSp * 0.80f else valSp)
+            }
         }
     }
 
@@ -1504,6 +1531,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        flushDataUsageIfDirty()
         clearAllPulseAlerts()
         mainHandler.removeCallbacksAndMessages(null)
         try {
@@ -1586,18 +1614,49 @@ class OverlayService : Service() {
         return cachedCpuPct
     }
 
+    private var cachedRamPct: Int = 0
+    private var lastRamReadMs: Long = 0L
+    private val reusedMemInfo = android.app.ActivityManager.MemoryInfo()
+
     private fun getRamUsagePercent(): Int {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRamReadMs < 5000L && cachedRamPct > 0) return cachedRamPct
+        lastRamReadMs = now
         return try {
             val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-            val mi = android.app.ActivityManager.MemoryInfo()
-            am.getMemoryInfo(mi)
-            if (mi.totalMem > 0L) (((mi.totalMem - mi.availMem) * 100L) / mi.totalMem).toInt().coerceIn(0, 100) else 0
+            am.getMemoryInfo(reusedMemInfo)
+            cachedRamPct = if (reusedMemInfo.totalMem > 0L) {
+                (((reusedMemInfo.totalMem - reusedMemInfo.availMem) * 100L) / reusedMemInfo.totalMem).toInt().coerceIn(0, 100)
+            } else 0
+            cachedRamPct
         } catch (_: Throwable) {
-            0
+            cachedRamPct
         }
     }
 
+    private var cachedSocTempC: Int = -1
+    private var lastSocTempReadMs: Long = 0L
+    private var resolvedThermalPath: String? = null
+
     private fun getSocTempC(): Int {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastSocTempReadMs < 5000L && cachedSocTempC > 0) return cachedSocTempC
+        lastSocTempReadMs = now
+        val known = resolvedThermalPath
+        if (known != null) {
+            try {
+                val raw = java.io.RandomAccessFile(known, "r").use { it.readLine() }?.trim()?.toIntOrNull()
+                if (raw != null) {
+                    val deg = if (raw > 1000) raw / 1000 else raw
+                    if (deg in 10..120) {
+                        cachedSocTempC = deg
+                        return deg
+                    }
+                }
+            } catch (_: Throwable) {
+                resolvedThermalPath = null
+            }
+        }
         val paths = arrayOf(
             "/sys/class/thermal/thermal_zone12/temp",
             "/sys/class/thermal/thermal_zone15/temp",
@@ -1607,73 +1666,103 @@ class OverlayService : Service() {
             try {
                 val raw = java.io.RandomAccessFile(p, "r").use { it.readLine() }?.trim()?.toIntOrNull() ?: continue
                 val deg = if (raw > 1000) raw / 1000 else raw
-                if (deg in 10..120) return deg
+                if (deg in 10..120) {
+                    resolvedThermalPath = p
+                    cachedSocTempC = deg
+                    return deg
+                }
             } catch (_: Throwable) {}
         }
-        return -1
+        return cachedSocTempC
     }
 
     private var lastDataSaveMs: Long = 0L
+    private var dataTrackLoaded: Boolean = false
+    private var dataDirty: Boolean = false
+    private var trackedMonthKey: String = ""
+    private var memMobMonthly: Long = 0L
+    private var memMobLastBoot: Long = -1L
+    private var memWifiMonthly: Long = 0L
+    private var memWifiLastBoot: Long = -1L
+    private var cachedNetPair: Pair<String, String> = Pair("--", "--")
+    private var lastNetCalcMs: Long = 0L
+
+    private fun flushDataUsageIfDirty() {
+        if (!dataDirty || !dataTrackLoaded || trackedMonthKey.isEmpty()) return
+        dataDirty = false
+        try {
+            getSharedPreferences("byd_mobile_data_prefs", Context.MODE_PRIVATE).edit()
+                .putString("mob_v2_month_key", trackedMonthKey)
+                .putLong("mob_v2_monthly_bytes", memMobMonthly)
+                .putLong("mob_v2_last_boot_bytes", memMobLastBoot)
+                .putString("wifi_v2_month_key", trackedMonthKey)
+                .putLong("wifi_v2_monthly_bytes", memWifiMonthly)
+                .putLong("wifi_v2_last_boot_bytes", memWifiLastBoot)
+                .apply()
+        } catch (_: Throwable) {}
+    }
+
+    private fun fmtBytes(bytes: Long): String {
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024.0) String.format("%.2fGB", mb / 1024.0) else String.format("%.0fMB", mb)
+    }
 
     private fun getDataUsageStrings(): Pair<String, String> {
         return try {
             val curMobBytes = bydBridge.daemonMobBytes
             val curWifiBytes = bydBridge.daemonWifiBytes
             if (curMobBytes < 0L && curWifiBytes < 0L) return Pair("--", "--")
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastNetCalcMs < 3000L && dataTrackLoaded) return cachedNetPair
+            lastNetCalcMs = now
 
             val cal = java.util.Calendar.getInstance()
             val curMonth = "${cal.get(java.util.Calendar.YEAR)}-${cal.get(java.util.Calendar.MONTH) + 1}"
-            val prefs = getSharedPreferences("byd_mobile_data_prefs", Context.MODE_PRIVATE)
-            val now = android.os.SystemClock.elapsedRealtime()
-            val shouldSave = (now - lastDataSaveMs >= 15000L)
-            if (shouldSave) lastDataSaveMs = now
+            if (!dataTrackLoaded) {
+                val prefs = getSharedPreferences("byd_mobile_data_prefs", Context.MODE_PRIVATE)
+                val savedMobM = prefs.getString("mob_v2_month_key", "") ?: ""
+                memMobMonthly = if (savedMobM == curMonth) prefs.getLong("mob_v2_monthly_bytes", 0L) else 0L
+                memMobLastBoot = if (savedMobM == curMonth) prefs.getLong("mob_v2_last_boot_bytes", -1L) else -1L
+                val savedWifiM = prefs.getString("wifi_v2_month_key", "") ?: ""
+                memWifiMonthly = if (savedWifiM == curMonth) prefs.getLong("wifi_v2_monthly_bytes", 0L) else 0L
+                memWifiLastBoot = if (savedWifiM == curMonth) prefs.getLong("wifi_v2_last_boot_bytes", -1L) else -1L
+                trackedMonthKey = curMonth
+                dataTrackLoaded = true
+            } else if (trackedMonthKey != curMonth) {
+                trackedMonthKey = curMonth
+                memMobMonthly = 0L; memMobLastBoot = -1L
+                memWifiMonthly = 0L; memWifiLastBoot = -1L
+                dataDirty = true
+            }
 
-            val mobStr = formatMonthlyBytes(prefs, "mob_v2", curMonth, curMobBytes, shouldSave)
-            val wifiStr = formatMonthlyBytes(prefs, "wifi_v2", curMonth, curWifiBytes, shouldSave)
-            Pair(mobStr, wifiStr)
+            if (curMobBytes >= 0L) {
+                if (memMobLastBoot >= 0L) {
+                    val d = if (curMobBytes >= memMobLastBoot) curMobBytes - memMobLastBoot else curMobBytes
+                    if (d > 0L) { memMobMonthly += d; dataDirty = true }
+                }
+                if (memMobLastBoot != curMobBytes) { memMobLastBoot = curMobBytes; dataDirty = true }
+            }
+            if (curWifiBytes >= 0L) {
+                if (memWifiLastBoot >= 0L) {
+                    val d = if (curWifiBytes >= memWifiLastBoot) curWifiBytes - memWifiLastBoot else curWifiBytes
+                    if (d > 0L) { memWifiMonthly += d; dataDirty = true }
+                }
+                if (memWifiLastBoot != curWifiBytes) { memWifiLastBoot = curWifiBytes; dataDirty = true }
+            }
+
+            if (dataDirty && (now - lastDataSaveMs >= 60_000L)) {
+                lastDataSaveMs = now
+                flushDataUsageIfDirty()
+            }
+
+            cachedNetPair = Pair(
+                if (curMobBytes >= 0L) fmtBytes(memMobMonthly) else "--",
+                if (curWifiBytes >= 0L) fmtBytes(memWifiMonthly) else "--"
+            )
+            cachedNetPair
         } catch (_: Throwable) {
             Pair("--", "--")
         }
-    }
-
-    private fun formatMonthlyBytes(
-        prefs: android.content.SharedPreferences,
-        prefix: String,
-        curMonth: String,
-        curBootBytes: Long,
-        shouldSave: Boolean
-    ): String {
-        if (curBootBytes < 0L) return "--"
-        val savedMonth = prefs.getString("${prefix}_month_key", "") ?: ""
-        var monthlyBytes = prefs.getLong("${prefix}_monthly_bytes", 0L)
-        val lastBootBytes = prefs.getLong("${prefix}_last_boot_bytes", -1L)
-
-        if (savedMonth != curMonth) {
-            monthlyBytes = 0L
-        } else if (lastBootBytes >= 0L) {
-            val delta = if (curBootBytes >= lastBootBytes) {
-                curBootBytes - lastBootBytes
-            } else {
-                curBootBytes
-            }
-            if (delta == 0L && !shouldSave) {
-                val mb = monthlyBytes / (1024.0 * 1024.0)
-                return if (mb >= 1024.0) String.format("%.2fGB", mb / 1024.0)
-                else String.format("%.0fMB", mb)
-            }
-            monthlyBytes += delta
-        }
-
-        // Always update last_boot_bytes when delta != 0 so it never double-counts between saves!
-        prefs.edit()
-            .putString("${prefix}_month_key", curMonth)
-            .putLong("${prefix}_monthly_bytes", monthlyBytes)
-            .putLong("${prefix}_last_boot_bytes", curBootBytes)
-            .apply()
-
-        val mb = monthlyBytes / (1024.0 * 1024.0)
-        return if (mb >= 1024.0) String.format("%.2fGB", mb / 1024.0)
-        else String.format("%.0fMB", mb)
     }
 
     companion object {

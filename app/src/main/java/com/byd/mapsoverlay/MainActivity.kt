@@ -149,7 +149,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::bydBridge.isInitialized) {
+            bydBridge.startListening()
+        }
         updatePermissionStatusBadge()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (::bydBridge.isInitialized) {
+            bydBridge.stopListening()
+        }
     }
 
     private fun initViews() {

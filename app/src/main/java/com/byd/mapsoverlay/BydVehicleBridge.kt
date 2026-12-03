@@ -166,32 +166,49 @@ class BydVehicleBridge(
         aux12vMinDipV = 0.0
     }
 
+    @Synchronized
     fun startListening() {
+        val existing = executor
+        if (existing != null && !existing.isShutdown) return
+
         HiddenApiBypass.exemptAll()
         AutoPermissionHelper.ensureTelemetryDaemon(context)
         applyUserVehicleProfile()
 
-        executor?.shutdownNow()
-        executor = Executors.newSingleThreadScheduledExecutor()
+        val exec = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "BydBridgePoller").apply { isDaemon = true }
+        }
+        executor = exec
         var tickCount = 0
-        executor?.scheduleWithFixedDelay({
-            try {
-                tickCount++
-                if (tickCount % 15 == 1) {
-                    applyUserVehicleProfile()
-                    if (!isDaemonConnected) {
-                        AutoPermissionHelper.ensureTelemetryDaemon(context)
+        val pollTask = object : Runnable {
+            override fun run() {
+                if (executor !== exec || exec.isShutdown) return
+                try {
+                    tickCount++
+                    if (tickCount % 15 == 1) {
+                        if (!isDaemonConnected) {
+                            applyUserVehicleProfile()
+                            AutoPermissionHelper.ensureTelemetryDaemon(context)
+                            pollDirectBydHardwareApi()
+                            pollCabinTemperature()
+                        }
                     }
-                    pollDirectBydHardwareApi()
-                    pollCabinTemperature()
+                    fetchTelemetryDaemonStatus(tickCount % 10 == 0)
+                } catch (t: Throwable) {
+                    Log.w(tag, "Telemetry cycle catch: ${t.message}")
                 }
-                fetchTelemetryDaemonStatus()
-            } catch (t: Throwable) {
-                Log.w(tag, "Telemetry cycle catch: ${t.message}")
+                if (executor !== exec || exec.isShutdown) return
+                val fast = vehicleSpeedKmH > 0 || currentGear == "R" || isLeftTurnOn || isRightTurnOn
+                val nextDelay = if (fast) 350L else 600L
+                try {
+                    exec.schedule(this, nextDelay, TimeUnit.MILLISECONDS)
+                } catch (_: Throwable) {}
             }
-        }, 0, 350, TimeUnit.MILLISECONDS)
+        }
+        exec.schedule(pollTask, 0, TimeUnit.MILLISECONDS)
     }
 
+    @Synchronized
     fun stopListening() {
         executor?.shutdownNow()
         executor = null
@@ -379,7 +396,7 @@ class BydVehicleBridge(
         return null
     }
 
-    private fun fetchTelemetryDaemonStatus() {
+    private fun fetchTelemetryDaemonStatus(sysTick: Boolean = false) {
         try {
             val url = URL("http://127.0.0.1:19890/telemetry")
             val conn = url.openConnection() as HttpURLConnection
@@ -465,57 +482,62 @@ class BydVehicleBridge(
                     if (applyConsumptionUpdate(consumption)) changed = true
                 }
                 if (hvAvg > -40.0) {
-                    hvBattTempAvgC = hvAvg
-                    if (hvMax > -40.0) hvBattTempMaxC = hvMax
-                    if (hvMin > -40.0) hvBattTempMinC = hvMin
-                    changed = true
+                    if (hvAvg != hvBattTempAvgC) { hvBattTempAvgC = hvAvg; changed = true }
+                    if (hvMax > -40.0 && hvMax != hvBattTempMaxC) { hvBattTempMaxC = hvMax; changed = true }
+                    if (hvMin > -40.0 && hvMin != hvBattTempMinC) { hvBattTempMinC = hvMin; changed = true }
                 }
                 if (cMax in 2.0..4.5) {
-                    cellVoltMaxV = cMax
-                    if (cMin in 2.0..4.5) cellVoltMinV = cMin
-                    changed = true
+                    val rMax = (cMax * 1000.0).roundToInt() / 1000.0
+                    if (rMax != cellVoltMaxV) { cellVoltMaxV = rMax; changed = true }
+                    if (cMin in 2.0..4.5) {
+                        val rMin = (cMin * 1000.0).roundToInt() / 1000.0
+                        if (rMin != cellVoltMinV) { cellVoltMinV = rMin; changed = true }
+                    }
                 }
                 if (aux12 in 6.0..18.0) {
                     val rounded12v = (aux12 * 10.0).roundToInt() / 10.0
-                    aux12vVoltage = rounded12v
+                    if (rounded12v != aux12vVoltage) {
+                        aux12vVoltage = rounded12v
+                        changed = true
+                    }
                     if (aux12MinDip in 5.0..13.39) {
                         val daemonDip = (aux12MinDip * 10.0).roundToInt() / 10.0
-                        if (daemonDip != aux12vMinDipV) aux12vMinDipV = daemonDip
+                        if (daemonDip != aux12vMinDipV) { aux12vMinDipV = daemonDip; changed = true }
                     } else if (rounded12v < 13.35 && (aux12vMinDipV <= 0.0 || rounded12v < aux12vMinDipV)) {
                         aux12vMinDipV = rounded12v
+                        changed = true
                     }
-                    changed = true
                 }
                 if (realCabinT in 1.0..70.0) {
-                    cabinTemperatureC = realCabinT.roundToInt()
-                    changed = true
-                } else if (cabinT in 1..70) {
+                    val rc = realCabinT.roundToInt()
+                    if (rc != cabinTemperatureC) { cabinTemperatureC = rc; changed = true }
+                } else if (cabinT in 1..70 && cabinT != cabinTemperatureC) {
                     cabinTemperatureC = cabinT
                     changed = true
                 }
-                if (acSetT in 14..45) {
+                if (acSetT in 14..45 && acSetT != acSetpointTemperatureC) {
                     acSetpointTemperatureC = acSetT
                     changed = true
                 }
-                if (outT in -30..65) {
+                if (outT in -30..65 && outT != outsideTemperatureC) {
                     outsideTemperatureC = outT
                     changed = true
                 }
-                if (spd in 0..260) {
+                if (spd in 0..260 && spd != vehicleSpeedKmH) {
                     vehicleSpeedKmH = spd
                     changed = true
                 }
                 if (gearC >= 0) {
-                    currentGear = mapGearCode(gearC)
-                    changed = true
+                    val mappedGear = mapGearCode(gearC)
+                    if (mappedGear != currentGear) { currentGear = mappedGear; changed = true }
                 }
-                if (odo > 0.0) {
+                if (odo > 0.0 && odo != totalMileageKm) {
                     totalMileageKm = odo
                     changed = true
                 }
                 if (instKw > -200.0) {
-                    instantPowerKw = instKw
-                    changed = true
+                    val rKw = (instKw * 10.0).roundToInt() / 10.0
+                    if (rKw != instantPowerKw) { instantPowerKw = rKw; changed = true }
                 }
                 val rec = json.optBoolean("isDashcamRecording", false)
                 if (rec != isDashcamRecording) {
@@ -529,7 +551,8 @@ class BydVehicleBridge(
                     val fr = tpmsObj.optInt("fr", 0)
                     val rl = tpmsObj.optInt("rl", 0)
                     val rr = tpmsObj.optInt("rr", 0)
-                    if (fl > 0 || fr > 0 || rl > 0 || rr > 0) {
+                    if ((fl > 0 && fl != tpmsFlKpa) || (fr > 0 && fr != tpmsFrKpa) ||
+                        (rl > 0 && rl != tpmsRlKpa) || (rr > 0 && rr != tpmsRrKpa)) {
                         if (fl > 0) tpmsFlKpa = fl
                         if (fr > 0) tpmsFrKpa = fr
                         if (rl > 0) tpmsRlKpa = rl
@@ -579,6 +602,8 @@ class BydVehicleBridge(
 
                 if (changed) {
                     recalculateRealTelemetry()
+                    notifyUpdate()
+                } else if (sysTick) {
                     notifyUpdate()
                 }
             } finally {

@@ -27,12 +27,9 @@ object AutoPermissionHelper {
     private const val DAEMON_PORT = 19890
     private const val DAEMON_NAME = "bydtelemetry"
     private const val DAEMON_CLASS = "com.byd.mapsoverlay.BydTelemetryDaemon"
-    private const val REQUIRED_DAEMON_VERSION = 13
+    private const val REQUIRED_DAEMON_VERSION = 15
     private const val RETRY_INTERVAL_MS = 60_000L
     private const val ACC_RECOVER_COOLDOWN_MS = 30_000L
-    private const val KINEX_PKG = "com.lexwah.kinex"
-    private const val KINEX_ACC_SVC = "com.lexwah.kinex/com.lexwah.kinex.services.KinexFullscreenAccessibilityService"
-    private const val KINEX_NOTIF_SVC = "com.lexwah.kinex/com.lexwah.kinex.listeners.KinexMediaNotificationListener"
 
     private val launchInFlight = AtomicBoolean(false)
     @Volatile private var lastLaunchAttemptMs = -RETRY_INTERVAL_MS
@@ -61,25 +58,15 @@ object AutoPermissionHelper {
 
     private fun mergeColonSetting(
         current: String?,
-        context: Context,
-        requiredBeforeSelf: String?,
         requiredSelf: String
     ): String {
         val seen = LinkedHashSet<String>()
         if (!current.isNullOrBlank() && current != "null") {
-            for (raw in current.split(':')) {
-                val item = raw.trim()
-                if (item.isEmpty()) continue
-                val norm = normalizeComponent(item)
-                val pkg = norm.substringBefore('/')
-                if (pkg.isNotEmpty() && isPackageInstalled(context, pkg)) {
-                    seen.add(norm)
-                }
+            val rawParts = current.split(':').map { it.trim() }.filter { it.isNotEmpty() }
+            if (rawParts.any { normalizeComponent(it) == requiredSelf }) {
+                return current
             }
-        }
-        if (requiredBeforeSelf != null) {
-            seen.remove(requiredSelf)
-            seen.add(requiredBeforeSelf)
+            rawParts.forEach { seen.add(it) }
         }
         seen.add(requiredSelf)
         return seen.joinToString(":")
@@ -106,13 +93,10 @@ object AutoPermissionHelper {
         return try {
             val cr = appContext.contentResolver
             val pkg = appContext.packageName
-            val kinexInstalled = isPackageInstalled(appContext, KINEX_PKG)
 
             val curAcc = Settings.Secure.getString(cr, "enabled_accessibility_services")
             val nextAcc = mergeColonSetting(
                 curAcc,
-                appContext,
-                if (kinexInstalled) KINEX_ACC_SVC else null,
                 "$pkg/com.byd.mapsoverlay.OverlayAccessibilityService"
             )
             if (nextAcc != curAcc) {
@@ -122,18 +106,7 @@ object AutoPermissionHelper {
                 Settings.Secure.putInt(cr, "accessibility_enabled", 1)
             }
 
-            val curNotif = Settings.Secure.getString(cr, "enabled_notification_listeners")
-            val nextNotif = mergeColonSetting(
-                curNotif,
-                appContext,
-                if (kinexInstalled) KINEX_NOTIF_SVC else null,
-                "$pkg/com.byd.mapsoverlay.MapsNotificationListener"
-            )
-            if (nextNotif != curNotif) {
-                Settings.Secure.putString(cr, "enabled_notification_listeners", nextNotif)
-            }
-
-            val wlPkgs = if (kinexInstalled) listOf(pkg, KINEX_PKG) else listOf(pkg)
+            val wlPkgs = listOf(pkg)
             val curGlobalSsc = Settings.Global.getString(cr, "ssc_whitelist")
             val nextGlobalSsc = mergeCommaWhitelist(curGlobalSsc, wlPkgs)
             if (nextGlobalSsc != curGlobalSsc) {
@@ -309,22 +282,20 @@ object AutoPermissionHelper {
                     setprop persist.adb.tcp.port 5555 2>/dev/null || true
                     settings put global adb_allowed_connection_time 0 2>/dev/null || true
                     CUR_ACC_WL=${'$'}(getprop persist.sys.acc.whitelist 2>/dev/null)
-                    NEW_WL="$targetPkg,$KINEX_PKG"
+                    case ",${'$'}CUR_ACC_WL," in *,$targetPkg,*) NEW_WL="${'$'}CUR_ACC_WL" ;; "") NEW_WL="$targetPkg" ;; *) NEW_WL="${'$'}CUR_ACC_WL,$targetPkg" ;; esac
                     if [ ${'$'}{#NEW_WL} -le 91 ]; then setprop persist.sys.acc.whitelist "${'$'}NEW_WL" 2>/dev/null || true; fi
-                    for PKG in $targetPkg $KINEX_PKG; do
-                      if pm path ${'$'}PKG >/dev/null 2>&1; then
-                        service call accmodemanager 1 s16 "${'$'}PKG" 2>/dev/null || true
-                        service call accmodemanager 2 s16 "${'$'}PKG" 2>/dev/null || true
-                        service call accmodemanager 3 s16 "${'$'}PKG" 2>/dev/null || true
-                        appops set ${'$'}PKG RUN_IN_BACKGROUND allow 2>/dev/null || true
-                        appops set ${'$'}PKG RUN_ANY_IN_BACKGROUND allow 2>/dev/null || true
-                        appops set ${'$'}PKG START_FOREGROUND allow 2>/dev/null || true
-                        appops set ${'$'}PKG SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
-                        appops set ${'$'}PKG WAKE_LOCK allow 2>/dev/null || true
-                        dumpsys deviceidle whitelist +${'$'}PKG 2>/dev/null || true
-                        content call --uri content://com.byd.appstartup/whitelist --method add --arg "${'$'}PKG" 2>/dev/null || true
-                      fi
-                    done
+                    if pm path $targetPkg >/dev/null 2>&1; then
+                      service call accmodemanager 1 s16 "$targetPkg" 2>/dev/null || true
+                      service call accmodemanager 2 s16 "$targetPkg" 2>/dev/null || true
+                      service call accmodemanager 3 s16 "$targetPkg" 2>/dev/null || true
+                      appops set $targetPkg RUN_IN_BACKGROUND allow 2>/dev/null || true
+                      appops set $targetPkg RUN_ANY_IN_BACKGROUND allow 2>/dev/null || true
+                      appops set $targetPkg START_FOREGROUND allow 2>/dev/null || true
+                      appops set $targetPkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
+                      appops set $targetPkg WAKE_LOCK allow 2>/dev/null || true
+                      dumpsys deviceidle whitelist +$targetPkg 2>/dev/null || true
+                      content call --uri content://com.byd.appstartup/whitelist --method add --arg "$targetPkg" 2>/dev/null || true
+                    fi
                     APK_PATH=$(pm path $targetPkg | sed -n 's/^package://p' | head -n 1)
                     if [ -z "${'$'}APK_PATH" ]; then
                       echo APK_NOT_FOUND
@@ -375,21 +346,6 @@ object AutoPermissionHelper {
                                 for PERMISSION in READ_PHONE_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION WRITE_SECURE_SETTINGS WRITE_SETTINGS; do
                                   pm grant $targetPkg android.permission.${'$'}PERMISSION >/dev/null 2>&1 || true
                                 done
-                                if pm path $KINEX_PKG >/dev/null 2>&1; then
-                                  for KPERM in CAMERA RECORD_AUDIO READ_PHONE_STATE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION WRITE_SECURE_SETTINGS; do
-                                    pm grant $KINEX_PKG android.permission.${'$'}KPERM >/dev/null 2>&1 || true
-                                  done
-                                  appops set $KINEX_PKG SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
-                                  appops set $KINEX_PKG RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
-                                  appops set $KINEX_PKG RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true
-                                  appops set $KINEX_PKG START_FOREGROUND allow >/dev/null 2>&1 || true
-                                  appops set $KINEX_PKG WAKE_LOCK allow >/dev/null 2>&1 || true
-                                  dumpsys deviceidle whitelist +$KINEX_PKG >/dev/null 2>&1 || true
-                                  content call --uri content://com.byd.appstartup/whitelist --method add --arg "$KINEX_PKG" 2>/dev/null || true
-                                  service call accmodemanager 1 s16 "$KINEX_PKG" 2>/dev/null || true
-                                  service call accmodemanager 2 s16 "$KINEX_PKG" 2>/dev/null || true
-                                  service call accmodemanager 3 s16 "$KINEX_PKG" 2>/dev/null || true
-                                fi
                                 appops set $targetPkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
                                 appops set $targetPkg TOAST_WINDOW allow >/dev/null 2>&1 || true
                                 appops set $targetPkg RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
@@ -401,7 +357,8 @@ object AutoPermissionHelper {
                                 service call accmodemanager 1 s16 "$targetPkg" 2>/dev/null || true
                                 service call accmodemanager 2 s16 "$targetPkg" 2>/dev/null || true
                                 service call accmodemanager 3 s16 "$targetPkg" 2>/dev/null || true
-                                NEW_WL="$targetPkg,$KINEX_PKG"
+                                CUR_ACC_WL=${'$'}(getprop persist.sys.acc.whitelist 2>/dev/null)
+                                case ",${'$'}CUR_ACC_WL," in *,$targetPkg,*) NEW_WL="${'$'}CUR_ACC_WL" ;; "") NEW_WL="$targetPkg" ;; *) NEW_WL="${'$'}CUR_ACC_WL,$targetPkg" ;; esac
                                 if [ ${'$'}{#NEW_WL} -le 91 ]; then setprop persist.sys.acc.whitelist "${'$'}NEW_WL" 2>/dev/null || true; fi
                                 if [ "${if (reloadedViaHttp) "1" else "0"}" != "1" ]; then
                                   APK_PATH=${'$'}(pm path $targetPkg | sed -n 's/^package://p' | head -n 1)
@@ -416,7 +373,7 @@ object AutoPermissionHelper {
                             Log.i(TAG, "IVI permission setup exit=${response.exitCode}: ${response.output.take(800)}")
                             ensurePermissionsDirectNoAdb(appContext)
                             MapsNotificationListener.requestRebindIfDisconnected(appContext)
-                            "✅ เปิดสิทธิ์ Overlay + Kinex และรีโหลด Daemon ผ่าน ADB สำเร็จ!"
+                            "✅ เปิดสิทธิ์ Overlay และรีโหลด Daemon ผ่าน ADB สำเร็จ!"
                         }
                     }
                 } catch (t: Throwable) {
@@ -426,8 +383,8 @@ object AutoPermissionHelper {
                     val overlayOk = Settings.canDrawOverlays(appContext)
                     val daemonOk = reloadedViaHttp || isTelemetryDaemonReachable()
                     when {
-                        overlayOk && daemonOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex และรีโหลด Daemon สำเร็จ!"
-                        overlayOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex สำเร็จ! (ADB ภายในรถไม่ตอบสนอง)"
+                        overlayOk && daemonOk -> "✅ คืนค่าสิทธิ์ Overlay และรีโหลด Daemon สำเร็จ!"
+                        overlayOk -> "✅ คืนค่าสิทธิ์ Overlay สำเร็จ! (ADB ภายในรถไม่ตอบสนอง)"
                         else -> "⚠️ ยังไม่ได้เปิดสิทธิ์ทับหน้าจอ กรุณาเปิดสิทธิ์จากหน้าตั้งค่า"
                     }
                 }
@@ -437,8 +394,8 @@ object AutoPermissionHelper {
                 val overlayOk = Settings.canDrawOverlays(appContext)
                 val daemonOk = reloadedViaHttp || isTelemetryDaemonReachable()
                 when {
-                    overlayOk && daemonOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex และรีโหลด Daemon สำเร็จ!"
-                    overlayOk -> "✅ คืนค่าสิทธิ์ Overlay + Kinex สำเร็จ! (พอร์ต ADB 5555 ปิดอยู่หลังดับรถ หากต้องการเริ่ม Daemon ใหม่ให้เปิด Wireless ADB)"
+                    overlayOk && daemonOk -> "✅ คืนค่าสิทธิ์ Overlay และรีโหลด Daemon สำเร็จ!"
+                    overlayOk -> "✅ คืนค่าสิทธิ์ Overlay สำเร็จ! (พอร์ต ADB 5555 ปิดอยู่หลังดับรถ หากต้องการเริ่ม Daemon ใหม่ให้เปิด Wireless ADB)"
                     else -> "⚠️ ยังไม่ได้เปิดสิทธิ์ทับหน้าจอ และพอร์ต ADB 5555 ปิดอยู่ กรุณาเปิดสิทธิ์จากหน้าตั้งค่า"
                 }
             }
