@@ -4,6 +4,6 @@
   "channel": "beta",
   "edition": "Beta",
   "apkUrl": "https://raw.githubusercontent.com/NongJuum/BYD-Maps-Battery-Overlay/beta/BYD-Maps-Battery-Overlay-Beta.apk",
-  "changelogTh": "v1.3.3: อุดรูรั่วความปลอดภัยและเสถียรภาพ (Hole Patches) - แก้ไข UI Thread Safety ใน BydVehicleBridge, ป้องกันพิกัดเพี้ยนขณะหมุนจอ 90 องศา, ดักจับค่า Sensor Glitch ของ BMS ให้เสถียร, ปรับปรุงการจัดการ Socket ให้ปลอดภัย 100%",
-  "changelogEn": "v1.3.3: Comprehensive hole patches - UI thread safety callback, orientation drag coordinate reset, BMS sensor glitch protection, and socket leak prevention."
+  "changelogTh": "v2.0.0-beta: แถบข้อมูลรถยนต์ HUD V2 (จัดลำดับฟิลด์, โหมดชาร์จ/เรดาร์/TPMS/HV ΔT) พร้อมแก้ไขบั๊กความเสถียร, รีโหลด daemon, แสดงผลอุณหภูมิ <=0°C และการบันทึกการตั้งค่า",
+  "changelogEn": "v2.0.0-beta: V2 Vehicle HUD overlay (custom field order, charging/radar/TPMS/HV delta-T modes) with stability and bug fixes for daemon reload, <=0°C telemetry, and settings persistence."
 }

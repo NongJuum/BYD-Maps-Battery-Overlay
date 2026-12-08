@@ -574,11 +574,12 @@ class BydVehicleBridge(
 
                 // Charging Telemetry
                 val chg = json.optBoolean("isCharging", false)
-                val chgKw = json.optDouble("chargingPowerKw", 0.0)
+                val chgKwRaw = json.optDouble("chargingPowerKw", 0.0)
+                val chgKw = if (chgKwRaw > 0.0) (chgKwRaw * 10.0).roundToInt() / 10.0 else 0.0
                 val chgMin = json.optInt("chargingRestMin", 0)
                 if (chg != isCharging || chgKw != chargingPowerKw || chgMin != chargingRestMin) {
                     isCharging = chg
-                    chargingPowerKw = if (chgKw > 0.0) (chgKw * 10.0).roundToInt() / 10.0 else 0.0
+                    chargingPowerKw = chgKw
                     chargingRestMin = chgMin
                     changed = true
                 }
@@ -630,6 +631,7 @@ class BydVehicleBridge(
             2 -> "R"
             3 -> "N"
             4 -> "D"
+            5 -> "S"
             else -> "--"
         }
     }

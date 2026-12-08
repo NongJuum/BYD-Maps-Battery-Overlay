@@ -97,8 +97,8 @@ public final class BydTelemetryDaemon {
     private static final AbsBYDAutoRadarListener RADAR_LISTENER =
             new AbsBYDAutoRadarListener() {
         @Override public void onRadarObstacleDistanceChanged(int area, int value) {
-            if (area >= 0 && area < cbRadarDist.length && value > 0 && value < 255) {
-                cbRadarDist[area] = value;
+            if (area >= 0 && area < cbRadarDist.length) {
+                cbRadarDist[area] = (value > 0 && value < 255) ? value : 0;
             }
         }
         @Override public void onRadarProbeStateChanged(int area, int state) {
@@ -353,9 +353,9 @@ public final class BydTelemetryDaemon {
                                 ^ (fastAutoLightState << 4) ^ (fastLeftTurn ? 2 : 0) ^ (fastRightTurn ? 1 : 0);
                         if (sig != prevSig) {
                             prevSig = sig;
-                            JSONObject cur = snapshot;
-                            if (cur != null && !"UNAVAILABLE".equals(cur.optString("status"))) {
-                                synchronized (BydTelemetryDaemon.class) {
+                            synchronized (BydTelemetryDaemon.class) {
+                                JSONObject cur = snapshot;
+                                if (cur != null && !"UNAVAILABLE".equals(cur.optString("status"))) {
                                     cur.put("turnFlashState", fastTurnFlashState);
                                     cur.put("turnLightState", fastTurnLightState);
                                     cur.put("doubleFlashState", fastDoubleFlashState);
@@ -636,9 +636,9 @@ public final class BydTelemetryDaemon {
                     fastRadarSnapshot = new JSONObject();
                 }
 
-                JSONObject cur = snapshot;
-                if (cur != null && !"UNAVAILABLE".equals(cur.optString("status"))) {
-                    synchronized (BydTelemetryDaemon.class) {
+                synchronized (BydTelemetryDaemon.class) {
+                    JSONObject cur = snapshot;
+                    if (cur != null && !"UNAVAILABLE".equals(cur.optString("status"))) {
                         cur.put("updatedAtMs", SystemClock.elapsedRealtime());
                         if (fastAux12v > 0.0) cur.put("aux12v", fastAux12v);
                         if (fastAux12vMinDip > 0.0 && fastAux12vMinDip < 13.4) cur.put("aux12vMinDip", fastAux12vMinDip);
@@ -1109,7 +1109,12 @@ public final class BydTelemetryDaemon {
                     try (BufferedReader r = new BufferedReader(new InputStreamReader(dp.getInputStream()))) {
                         String line;
                         int n = 0;
-                        while ((line = r.readLine()) != null && n++ < 40) sb.append(line).append('\n');
+                        while ((line = r.readLine()) != null) {
+                            if (n++ < 40) sb.append(line).append('\n');
+                        }
+                    } finally {
+                        try { dp.getOutputStream().close(); } catch (Throwable ignored) {}
+                        try { dp.getErrorStream().close(); } catch (Throwable ignored) {}
                     }
                     if (!dp.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) dp.destroyForcibly();
                     String dump = sb.toString();
@@ -1147,6 +1152,13 @@ public final class BydTelemetryDaemon {
                     sh.append("settings put secure accessibility_enabled 1; ");
                 }
                 Process rec = new ProcessBuilder("sh", "-c", sh.toString()).redirectErrorStream(true).start();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(rec.getInputStream()))) {
+                    while (r.readLine() != null) { /* drain stdout/stderr */ }
+                } catch (Throwable ignored) {
+                } finally {
+                    try { rec.getOutputStream().close(); } catch (Throwable ignored) {}
+                    try { rec.getErrorStream().close(); } catch (Throwable ignored) {}
+                }
                 if (!rec.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) rec.destroyForcibly();
             } catch (Throwable t) {
                 log("Wake/Acc recovery error: " + t);
@@ -1357,7 +1369,9 @@ public final class BydTelemetryDaemon {
     }
 
     private static void serveLoop() throws Exception {
-        ServerSocket server = new ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1"));
+        ServerSocket server = new ServerSocket();
+        server.setReuseAddress(true);
+        server.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 16);
         activeServerSocket = server;
         server.setSoTimeout(1000);
         java.util.concurrent.ExecutorService httpPool = java.util.concurrent.Executors.newFixedThreadPool(2, r -> {

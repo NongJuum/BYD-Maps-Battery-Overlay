@@ -287,7 +287,7 @@ class MainActivity : AppCompatActivity() {
         "dash_range" -> switchDashRange.isChecked
         "hv_temp" -> switchHvBattTemp.isChecked
         "cell_volt" -> switchCellVolt.isChecked
-        "consume" -> switchConsume50km.isChecked
+        "consumption" -> switchConsume50km.isChecked
         "inst_power" -> switchInstPower.isChecked
         "soh" -> switchSoh.isChecked
         "12v" -> switch12v.isChecked
@@ -445,7 +445,7 @@ class MainActivity : AppCompatActivity() {
                     addText("CELL", labelSp, labelColor, 4f)
                     addText(String.format("%.3f/%.3fV Δ%dmV", maxV, minV, deltaMv), valueSp, cCol)
                 }
-                "consume" -> {
+                "consumption" -> {
                     val c = if (hasBridge && bydBridge.currentConsumption > 0) bydBridge.currentConsumption else 10.5
                     val cCol = when {
                         c < 12.0 -> Color.parseColor("#69F0AE")
@@ -601,14 +601,12 @@ class MainActivity : AppCompatActivity() {
             .setView(scrollView)
             .setPositiveButton("บันทึก") { _, _ ->
                 VehicleOverlayConfig.setFieldOrder(this, currentOrder + disabledFields)
-                updateLivePreviewBar()
-                startService(Intent(this, OverlayService::class.java).apply { action = OverlayService.ACTION_UPDATE_CONFIG })
+                notifyOverlayServiceConfigChanged()
                 Toast.makeText(this, "บันทึกลำดับข้อมูลแล้ว", Toast.LENGTH_SHORT).show()
             }
             .setNeutralButton("รีเซ็ตค่าเริ่มต้น") { _, _ ->
                 VehicleOverlayConfig.setFieldOrder(this, VehicleOverlayConfig.DEFAULT_FIELD_ORDER)
-                updateLivePreviewBar()
-                startService(Intent(this, OverlayService::class.java).apply { action = OverlayService.ACTION_UPDATE_CONFIG })
+                notifyOverlayServiceConfigChanged()
                 Toast.makeText(this, "รีเซ็ตลำดับข้อมูลแล้ว", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("ยกเลิก", null)
@@ -710,6 +708,7 @@ class MainActivity : AppCompatActivity() {
         val isRunning = prefs.getBoolean("service_running", true)
         switchMaster.isChecked = isRunning
         updateMasterStatusUi(isRunning)
+        updateLivePreviewBar()
     }
 
     private fun updateMasterStatusUi(isActive: Boolean) {
@@ -918,7 +917,7 @@ class MainActivity : AppCompatActivity() {
 
         VehicleOverlayConfig.setStockBarMode(this, rbModeStockBar.isChecked)
         VehicleOverlayConfig.setOpacity(this, seekOpacity.progress.coerceIn(0, 100))
-        VehicleOverlayConfig.setScale(this, seekScale.progress.coerceIn(70, 150))
+        VehicleOverlayConfig.setScale(this, seekScale.progress.coerceIn(70, 200))
         VehicleOverlayConfig.setVerticalLayout(this, rbVertical.isChecked)
     }
 
@@ -1013,10 +1012,12 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0, (6f * d).toInt(), 0, (6f * d).toInt())
                 setOnCheckedChangeListener { _, isChecked ->
                     onSave(isChecked)
-                    val intent = Intent(this@MainActivity, OverlayService::class.java).apply {
-                        action = OverlayService.ACTION_UPDATE_CONFIG
+                    if (switchMaster.isChecked && checkOverlayPermission()) {
+                        val intent = Intent(this@MainActivity, OverlayService::class.java).apply {
+                            action = OverlayService.ACTION_UPDATE_CONFIG
+                        }
+                        try { startService(intent) } catch (_: Throwable) {}
                     }
-                    try { startService(intent) } catch (_: Throwable) {}
                 }
             }
             parent.addView(sw)
