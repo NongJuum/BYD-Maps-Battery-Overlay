@@ -287,6 +287,9 @@ class OverlayService : Service() {
             overlayView = null
             windowParams = null
             attachedAccService = null
+            lastHeadlightKey = Int.MIN_VALUE
+            lastGearStr = null
+            lastDashcamActive = null
             createOverlayView()
         } else {
             overlayView?.visibility = View.VISIBLE
@@ -299,6 +302,9 @@ class OverlayService : Service() {
                     overlayView = null
                     windowParams = null
                     attachedAccService = null
+                    lastHeadlightKey = Int.MIN_VALUE
+                    lastGearStr = null
+                    lastDashcamActive = null
                     createOverlayView()
                 }
             }
@@ -761,8 +767,8 @@ class OverlayService : Service() {
                 rootLayout.addView(v, insertIdx++)
             }
 
-            // Compute clean divider visibility dynamically in the reordered sequence (including divider before CPU/RAM or Gear/Speed)
-            val tailVisible = (containerCpuRam?.visibility == View.VISIBLE) || (containerGearSpeed?.visibility == View.VISIBLE)
+            // Compute clean divider visibility dynamically in the reordered sequence (including divider before CPU/RAM)
+            val tailVisible = containerCpuRam?.visibility == View.VISIBLE
             val allContainersAfter = orderedPairs.map { it.first }
             for (idx in orderedPairs.indices) {
                 val (cont, div) = orderedPairs[idx]
@@ -815,6 +821,7 @@ class OverlayService : Service() {
         for (tv in textValueViews) {
             tv?.setTextColor(primaryTextColor)
         }
+        lastGearStr = null
 
         val (bgColorInt, hairlineColorInt) = when (bgColorTheme) {
             "glass" -> Pair(android.graphics.Color.parseColor("#E6181E26"), android.graphics.Color.parseColor("#33FFFFFF"))
@@ -1012,15 +1019,15 @@ class OverlayService : Service() {
 
         // HV Main Battery Temperature (Configurable: Max/Min, Avg, Max, Min) & Cell Voltage
         val hvTempMode = VehicleOverlayConfig.getHvBattTempMode(this)
-        val hasHvTemp = bydBridge.hvBattTempMaxC > 0.0 || bydBridge.hvBattTempAvgC > 0.0
-        val hvTempVal = if (bydBridge.hvBattTempMaxC > 0.0) bydBridge.hvBattTempMaxC else bydBridge.hvBattTempAvgC
+        val hasHvTemp = bydBridge.isDaemonConnected || bydBridge.hvBattTempMaxC != 0.0 || bydBridge.hvBattTempAvgC != 0.0
+        val hvTempVal = if (bydBridge.hvBattTempMaxC != 0.0 || bydBridge.isDaemonConnected) bydBridge.hvBattTempMaxC else bydBridge.hvBattTempAvgC
         val hvIcon = when {
             !hasHvTemp -> "🌡️ "
             hvTempVal >= 45.0 -> "🔥 "
             hvTempVal < 15.0 -> "❄️ "
             else -> ""
         }
-        val hvDeltaT = if (VehicleOverlayConfig.isShowHvDeltaT(this) && bydBridge.hvBattTempMaxC > 0.0 && bydBridge.hvBattTempMinC > 0.0) {
+        val hvDeltaT = if (VehicleOverlayConfig.isShowHvDeltaT(this) && hasHvTemp && bydBridge.hvBattTempMaxC >= bydBridge.hvBattTempMinC) {
             Math.round(bydBridge.hvBattTempMaxC - bydBridge.hvBattTempMinC).toInt().coerceAtLeast(0)
         } else 0
         val hvDeltaSuffix = if (hvDeltaT >= 2) " (Δ${hvDeltaT}°)" else ""
@@ -1083,14 +1090,14 @@ class OverlayService : Service() {
             tvInstPower.setColorIfChanged(currentThemeTextColor)
         }
 
-        tvOutTemp.setTextIfChanged(if (bydBridge.outsideTemperatureC != 0) "${bydBridge.outsideTemperatureC}°C" else "--°C")
+        tvOutTemp.setTextIfChanged(if (bydBridge.isDaemonConnected || bydBridge.outsideTemperatureC != 0) "${bydBridge.outsideTemperatureC}°C" else "--°C")
         tvSoh.setTextIfChanged(if (bydBridge.sohPercent in 1..100) "${bydBridge.sohPercent}%" else "--%")
         val v12 = bydBridge.aux12vVoltage
         val minDip = bydBridge.aux12vMinDipV
         val dipStr = if (minDip > 0.0) String.format(" [%.1fV]", minDip) else ""
         val activeDriveGear = bydBridge.currentGear.uppercase() in listOf("D", "R", "N", "S")
-        val is12vCritical = (v12 in 5.0..11.19) || (activeDriveGear && v12 in 5.0..13.09)
-        val is12vFair = !is12vCritical && (!activeDriveGear && v12 in 11.20..11.79)
+        val is12vCritical = (v12 >= 5.0 && v12 < 11.20) || (activeDriveGear && v12 >= 5.0 && v12 < 13.10)
+        val is12vFair = !is12vCritical && (!activeDriveGear && v12 >= 11.20 && v12 < 11.80)
         view12vDot?.setHealthy(!is12vCritical)
         when {
             is12vCritical -> {
@@ -1117,9 +1124,14 @@ class OverlayService : Service() {
         val maxAxleDelta = if (VehicleOverlayConfig.isShowTpmsDeltaAlert(this)) maxOf(flFrDelta, rlRrDelta) else 0
         val hasTpmsAlert = hasLowTire || maxAxleDelta >= 25
         val tpmsBaseText = bydBridge.getFormattedTpms(tpmsUnit)
+        val deltaFormatted = when (tpmsUnit.lowercase()) {
+            "psi" -> "${Math.round(maxAxleDelta * 0.1450377)}"
+            "bar" -> String.format("%.1f", maxAxleDelta / 100.0)
+            else -> "$maxAxleDelta"
+        }
         tvTpms.setTextIfChanged(
             when {
-                maxAxleDelta >= 25 -> "⚠️ $tpmsBaseText (Δ${maxAxleDelta})"
+                maxAxleDelta >= 25 -> "⚠️ $tpmsBaseText (Δ${deltaFormatted})"
                 hasLowTire -> "⚠️ $tpmsBaseText"
                 else -> tpmsBaseText
             }
@@ -1602,6 +1614,7 @@ class OverlayService : Service() {
         tv12v?.clearAnimation()
         tvHvTemp?.clearAnimation()
         tvTpms?.clearAnimation()
+        tvSmartBanner?.clearAnimation()
     }
 
     private fun updatePulseAlert(view: View?, active: Boolean) {

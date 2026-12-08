@@ -36,6 +36,7 @@ class SystemStatusManager(
 ) {
     private val tag = "SystemStatusManager"
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var ioExecutor: java.util.concurrent.ExecutorService? = null
 
     data class StatusData(
         val simText: String = "4G ▂▄▆█",
@@ -110,6 +111,10 @@ class SystemStatusManager(
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
                     refreshAllStatus()
                 }
+                "android.cdr.action.STATE_CHANGED",
+                "com.byd.action.CDR_STATE_CHANGED" -> {
+                    updateCameraState()
+                }
             }
         }
     }
@@ -126,6 +131,9 @@ class SystemStatusManager(
     fun startMonitoring() {
         if (isMonitoring) return
         isMonitoring = true
+        ioExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "SysStatusIO").apply { isDaemon = true }
+        }
         Log.d(tag, "Starting system status monitoring for Stock Bar")
 
         // 1. Camera Monitoring (DVR / Panoramic 360 camera activity)
@@ -189,6 +197,8 @@ class SystemStatusManager(
         try { context.unregisterReceiver(systemReceiver) } catch (_: Throwable) {}
         activeCameras.clear()
         mainHandler.removeCallbacksAndMessages(null)
+        ioExecutor?.shutdownNow()
+        ioExecutor = null
     }
 
     fun refreshAllStatus() {
@@ -201,32 +211,47 @@ class SystemStatusManager(
     }
 
     private fun updateCameraState() {
-        var inUse = activeCameras.isNotEmpty()
-        if (!inUse) {
-            try {
-                // Check recent file writes in Overdrive / DVR directories
-                val candidateDirs = listOf(
-                    java.io.File("/sdcard/Overdrive/trips"),
-                    java.io.File("/sdcard/Overdrive/recordings"),
-                    java.io.File("/sdcard/DVR")
-                )
-                val now = System.currentTimeMillis()
-                for (dir in candidateDirs) {
-                    if (dir.exists() && dir.isDirectory) {
-                        val files = dir.listFiles()
-                        if (files != null) {
-                            for (f in files) {
-                                if (now - f.lastModified() < 45_000L) {
-                                    inUse = true
-                                    break
+        if (activeCameras.isNotEmpty()) {
+            applyCameraState(true)
+            return
+        }
+        val exec = ioExecutor ?: return
+        try {
+            exec.execute {
+                var inUse = false
+                try {
+                    // Check recent file writes in Overdrive / DVR directories off main thread
+                    val candidateDirs = listOf(
+                        java.io.File("/sdcard/Overdrive/trips"),
+                        java.io.File("/sdcard/Overdrive/recordings"),
+                        java.io.File("/sdcard/DVR")
+                    )
+                    val now = System.currentTimeMillis()
+                    for (dir in candidateDirs) {
+                        if (dir.exists() && dir.isDirectory) {
+                            val files = dir.listFiles()
+                            if (files != null) {
+                                for (f in files) {
+                                    if (now - f.lastModified() < 45_000L) {
+                                        inUse = true
+                                        break
+                                    }
                                 }
                             }
                         }
+                        if (inUse) break
                     }
-                    if (inUse) break
+                } catch (_: Throwable) {}
+                mainHandler.post {
+                    if (isMonitoring) {
+                        applyCameraState(inUse || activeCameras.isNotEmpty())
+                    }
                 }
-            } catch (_: Throwable) {}
-        }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun applyCameraState(inUse: Boolean) {
         val cameraText = if (inUse) "● REC" else "📷 DVR"
         if (currentData.isCameraActive != inUse || currentData.cameraText != cameraText) {
             currentData = currentData.copy(isCameraActive = inUse, cameraText = cameraText)
