@@ -1,503 +1,1221 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout 
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F1115"
-    android:fillViewport="true">
+    android:background="#0A0D14">
 
-    <LinearLayout
+    <!-- Top App Bar -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/app_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="center_horizontal"
-        android:padding="18dp">
+        android:background="#121721"
+        app:elevation="2dp">
 
-        <!-- Top Header & Language Toggle -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/app_title"
-            android:textColor="#FFFFFF"
-            android:textSize="21sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/app_author"
-            android:textColor="#80D8FF"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="8dp">
-
-            <Button
-                android:id="@+id/btn_switch_language"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:backgroundTint="#263238"
-                android:text="@string/btn_switch_language"
-                android:textColor="#80D8FF"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp" />
-
-            <Button
-                android:id="@+id/btn_check_update"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="8dp"
-                android:backgroundTint="#1B5E20"
-                android:text="@string/btn_check_update"
-                android:textColor="#A7FFEB"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tv_detected_model"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="🚗 BYD Dolphin Standard / Thai Spec (50.25 kWh)"
-            android:textColor="#69F0AE"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <!-- Section 1: Vehicle & Battery Settings -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="14dp"
-            android:background="#1A1F29"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/section_profile_title"
-                android:textColor="#FFD54F"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/section_profile_desc"
-                android:textColor="#90A4AE"
-                android:textSize="11sp" />
-
-            <Spinner
-                android:id="@+id/spinner_car_model"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:background="#263238"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp" />
-
-            <!-- Custom Inputs -->
-            <LinearLayout
-                android:id="@+id/layout_custom_inputs"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="8dp"
-                android:visibility="gone">
-
-                <EditText
-                    android:id="@+id/et_custom_model_name"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1.2"
-                    android:layout_marginEnd="8dp"
-                    android:hint="@string/hint_model_name"
-                    android:inputType="text"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#78909C"
-                    android:textSize="13sp" />
-
-                <EditText
-                    android:id="@+id/et_custom_battery_kwh"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:hint="@string/hint_battery_kwh"
-                    android:inputType="numberDecimal"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#78909C"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginTop="8dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_soh"
-                    android:textColor="#CFD8DC"
-                    android:textSize="13sp" />
-
-                <EditText
-                    android:id="@+id/et_soh_percent"
-                    android:layout_width="70dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:gravity="center"
-                    android:inputType="number"
-                    android:text="98"
-                    android:textColor="#69F0AE"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="6dp"
-                    android:text="@string/label_soh_unit"
-                    android:textColor="#78909C"
-                    android:textSize="11sp" />
-
-                <Button
-                    android:id="@+id/btn_save_vehicle_profile"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:backgroundTint="#FF8F00"
-                    android:text="@string/btn_save_profile"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Section 2: Live Telemetry -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_pill_modern"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/section_telemetry_title"
-                android:textColor="#40C4FF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="10dp"
-                android:background="#26FFFFFF" />
-
-            <TextView
-                android:id="@+id/tv_live_soc"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/tv_live_soc_waiting"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_battery_health"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="🩺 Usable Capacity: -- kWh"
-                android:textColor="#FFD54F"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tv_live_consumption_real"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/tv_consumption_waiting"
-                android:textColor="#69F0AE"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_real_range"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/tv_real_range_waiting"
-                android:textColor="#40C4FF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_nedc_range"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="📋 Dashboard NEDC Range: -- km"
-                android:textColor="#9E9E9E"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Section 3: Overlay Layout Selector -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card_cockpit"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/section_layout_title"
-                android:textColor="#00E5FF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/section_layout_desc"
-                android:textColor="#90A4AE"
-                android:textSize="11sp" />
-
-            <RadioGroup
-                android:id="@+id/rg_overlay_theme"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp">
-
-                <RadioButton
-                    android:id="@+id/rb_theme_capsule"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme_capsule_name"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp" />
-
-                <RadioButton
-                    android:id="@+id/rb_theme_compact"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme_compact_name"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp" />
-
-                <RadioButton
-                    android:id="@+id/rb_theme_vertical"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme_vertical_name"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp" />
-            </RadioGroup>
-
-            <!-- HUD Scale / Size Adjustment Slider -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginTop="12dp">
-
-                <TextView
-                    android:id="@+id/tv_scale_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🔍 ขนาดแถบ HUD: 100%"
-                    android:textColor="#38BDF8"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <SeekBar
-                android:id="@+id/sb_overlay_scale"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:max="60"
-                android:progress="30" />
-        </LinearLayout>
-
-        <!-- Section 4: Icon Guide -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="10dp"
-            android:background="#1A1D24"
-            android:padding="12dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/legend_title"
-                android:textColor="#FFD54F"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/legend_content"
-                android:textColor="#B0BEC5"
-                android:lineSpacingExtra="2dp"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <!-- Primary Action: One-Click Auto Activation -->
-        <Button
-            android:id="@+id/btn_one_click_activate"
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="#00E5FF"
-            android:text="@string/btn_one_click_activate"
-            android:textColor="#000000"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:elevation="6dp" />
+            app:title="BYD Overlay"
+            app:titleTextColor="#FFFFFF"
+            app:subtitle="Live EV Telemetry &amp; HUD Bar"
+            app:subtitleTextColor="#80D8FF" />
 
-        <!-- Control and Test Buttons -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="8dp">
-
-            <Button
-                android:id="@+id/btn_test_overlay"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:backgroundTint="#00C853"
-                android:text="@string/btn_test_overlay"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btn_reset_position"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:backgroundTint="#0288D1"
-                android:text="@string/btn_reset_pos"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="6dp">
-
-            <Button
-                android:id="@+id/btn_permission_overlay"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:backgroundTint="#37474F"
-                android:text="@string/btn_perm_overlay"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btn_permission_notification"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:backgroundTint="#37474F"
-                android:text="@string/btn_perm_maps"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <!-- OBD Permission Button -->
-        <Button
-            android:id="@+id/btn_permission_obd"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:backgroundTint="#6A1B9A"
-            android:text="@string/btn_perm_obd"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <!-- Auto Start preference -->
+        <!-- Pinned Live Overlay Preview Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:layout_marginTop="8dp"
-            android:background="#1A1F29"
-            android:padding="12dp">
-
-            <Switch
-                android:id="@+id/switch_disable_auto_start"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/label_disable_auto_start"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp" />
+            android:background="#090C12"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
 
             <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="LIVE PREVIEW (ตัวอย่างแถบ Overlay จริง)"
+                android:textColor="#64B5F6"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06"
+                android:layout_marginBottom="6dp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/ll_live_preview_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_pill_modern"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="7dp">
+
+                    <TextView
+                        android:id="@+id/tv_live_preview_content"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🔋 80%  •  38.7 kWh  •  349 km  •  🌡 27/26°C  •  12V 13.8V [12.0V]"
+                        android:textColor="#ECEFF1"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+
+        <!-- Compact 3-Tab Navigation Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:background="#121721"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="4dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_tab_fields"
+                style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:text="📊 ข้อมูล &amp; สวิตช์"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="10dp"
+                app:backgroundTint="#1E88E5" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_tab_style"
+                style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:text="🎨 หน้าตา &amp; สี"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#B0BEC5"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="10dp"
+                app:backgroundTint="#1C2433" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_tab_system"
+                style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:text="⚙️ ระบบ &amp; รถ"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#B0BEC5"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="10dp"
+                app:backgroundTint="#1C2433" />
+        </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/main_scroll_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="24dp"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <!-- 1. MASTER TOGGLE BANNER CARD -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_master_toggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="4dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#253244"
+                app:cardBackgroundColor="#161C26">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="18dp">
+
+                    <ImageView
+                        android:id="@+id/iv_overlay_status_dot"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_status_dot_active" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Floating Overlay Service"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_master_status_desc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="สถานะ: กำลังแสดงผลบนหน้าจอ (Active)"
+                            android:textColor="#81C784"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_overlay_master"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textOn=""
+                        android:textOff=""
+                        android:showText="false"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- TAB 3: SYSTEM & LIVE TELEMETRY -->
+            <LinearLayout
+                android:id="@+id/tab_container_system"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <!-- 1B. PERMISSION & DAEMON CONTROL CARD (REAL PERMISSION GRANT) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:cardCornerRadius="16dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#263B54"
+                app:cardBackgroundColor="#131D2B">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="🛡️ สิทธิ์การเข้าถึงระบบรถ &amp; BYD Daemon"
+                            android:textColor="#69F0AE"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_permission_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="กำลังตรวจสอบ..."
+                            android:textColor="#FFD54F"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="กดปุ่มด้านล่างเพื่อขอสิทธิ์ Overlay, Whitelist ไม่ให้ระบบฆ่าแอป และรัน BYD Telemetry Daemon (UID 2000) อัตโนมัติ"
+                        android:textColor="#90A4AE"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_grant_all_permissions"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1.3"
+                            android:text="🔓 ขอสิทธิ์ระบบรถอัตโนมัติ (ADB)"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="10dp"
+                            app:backgroundTint="#00897B" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_open_overlay_settings"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="8dp"
+                            android:text="🪟 ตั้งค่าสิทธิ์ทับจอ"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="10dp"
+                            app:backgroundTint="#37474F" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 2. TELEMETRY PREVIEW CARD (CAN BUS + BMS LIVE FEED) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="2dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#1F2A38"
+                app:cardBackgroundColor="#131924">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="⚡ Live Vehicle &amp; HV Battery Telemetry"
+                            android:textColor="#40C4FF"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_vehicle_model_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="#1E2B3C"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="BYD Dolphin (Live)"
+                            android:textColor="#80D8FF"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <!-- Telemetry Metrics Grid (3x3 = 9 boxes) -->
+                    <GridLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:columnCount="3"
+                        android:rowCount="3">
+
+                        <!-- 1. SoC % -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Battery SoC" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_soc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-- %" android:textColor="#00E676" android:textSize="16sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 2. Remain kWh -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Remain kWh" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_kwh" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-- kWh" android:textColor="#00E5FF" android:textSize="16sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 3. Real Range -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Real Range" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_real_range" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-- km" android:textColor="#FFD54F" android:textSize="16sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 4. HV Battery Temp (Max/Min) -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#261F29"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🌡️ อุณหภูมิแบตใหญ่" android:textColor="#FFAB40" android:textSize="10sp" android:textStyle="bold"/>
+                            <TextView android:id="@+id/tv_dash_hv_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="30/29°C" android:textColor="#FFAB40" android:textSize="15sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 5. HV Cell Voltage (Max/Min) -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#231D2E"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔬 แรงดันเซลล์แบต" android:textColor="#EA80FC" android:textSize="10sp" android:textStyle="bold"/>
+                            <TextView android:id="@+id/tv_dash_cell_volt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3.327V" android:textColor="#EA80FC" android:textSize="15sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 6. Dashboard Range -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ระยะหน้าปัดรถ" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_std_range" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-- km" android:textColor="#80D8FF" android:textSize="15sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 7. Consumption 50km -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Avg 50km" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_consumption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-- kWh" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 8. Real Indoor Cabin Temp -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="อุณหภูมิภายนอกรถ" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_cabin_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="31°C" android:textColor="#FFE082" android:textSize="15sp" android:textStyle="bold"/>
+                        </LinearLayout>
+
+                        <!-- 9. 12V Battery -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="3dp"
+                            android:background="#1B2332"
+                            android:padding="9dp"
+                            android:orientation="vertical">
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12V Aux" android:textColor="#90A4AE" android:textSize="10sp"/>
+                            <TextView android:id="@+id/tv_dash_12v" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="13.8 V" android:textColor="#69F0AE" android:textSize="15sp" android:textStyle="bold"/>
+                        </LinearLayout>
+                    </GridLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+
+            <!-- TAB 1: FIELDS & SWITCHES -->
+            <LinearLayout
+                android:id="@+id/tab_container_fields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+            <!-- 3. PILL CAPSULE DISPLAY DATA CUSTOMIZATION -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="6dp"
+                android:text="เลือกข้อมูลรถที่จะแสดงบนแถบ OVERLAY (เปิด/ปิดได้ทุกค่า)"
+                android:textColor="#78909C"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06" />
+
+            <!-- หมวด 1: แบตเตอรี่ใหญ่ (HV Battery) & ระยะทาง -->
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="@string/desc_disable_auto_start"
-                android:textColor="#90A4AE"
-                android:textSize="11sp" />
+                app:cardCornerRadius="14dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#1E2633"
+                app:cardBackgroundColor="#141A24">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🔋 หมวด แบตเตอรี่ลูกใหญ่ (HV BMS) และระยะทาง"
+                        android:textColor="#00E676"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_soc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="⚡ ระดับแบตเตอรี่หลัก (SoC %)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_remain_kwh"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🔋 พลังงานคงเหลือจริงจาก BMS (Remain kWh)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_real_range"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🚗 ระยะทางวิ่งจริงคำนวณตามการขับ (Real Range km)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_dash_range"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="📟 ระยะทางตามหน้าปัดรถ (Dashboard Range km)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_hv_batt_temp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🌡️ อุณหภูมิแบตเตอรี่ลูกใหญ่ (HV Battery Temp °C)"
+                        android:textColor="#FFAB40"
+                        android:textStyle="bold"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingBottom="6dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="รูปแบบค่าอุณหภูมิแบตใหญ่:"
+                            android:textColor="#B0BEC5"
+                            android:textSize="11sp"
+                            android:layout_marginEnd="8dp" />
+
+                        <RadioGroup
+                            android:id="@+id/rg_hv_temp_mode"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rb_hv_temp_max_min"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="คู่ Max/Min"
+                                android:textColor="#FFAB40"
+                                android:textSize="11sp"
+                                android:checked="true" />
+
+                            <RadioButton
+                                android:id="@+id/rb_hv_temp_avg"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="เฉลี่ย (Avg)"
+                                android:textColor="#ECEFF1"
+                                android:textSize="11sp" />
+
+                            <RadioButton
+                                android:id="@+id/rb_hv_temp_max"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="สูงสุด (Max)"
+                                android:textColor="#ECEFF1"
+                                android:textSize="11sp" />
+
+                            <RadioButton
+                                android:id="@+id/rb_hv_temp_min"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="ต่ำสุด (Min)"
+                                android:textColor="#ECEFF1"
+                                android:textSize="11sp" />
+                        </RadioGroup>
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_cell_volt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🔬 แรงดันเซลล์แบตใหญ่ (HV Cell Voltage Max/Min V)"
+                        android:textColor="#EA80FC"
+                        android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_soh"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🛡️ สุขภาพแบตเตอรี่ (SOH %)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_12v"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🔌 แรงดันไฟแบตเตอรี่ลูกเล็ก (12V Aux Voltage)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- หมวด 2: การขับขี่, อุณหภูมิ & ยาง TPMS -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                app:cardCornerRadius="14dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#1E2633"
+                app:cardBackgroundColor="#141A24">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🚗 หมวด การขับขี่, อุณหภูมิแอร์ &amp; ลมยาง TPMS"
+                        android:textColor="#40C4FF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_consume_50km"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="📊 อัตรากินไฟเฉลี่ย 50 km ล่าสุด (kWh/100km)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_inst_power"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="⚡ กำลังไฟขณะเหยียบคันเร่งสด (Instant Power kW)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_out_temp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🌤️ อุณหภูมิภายนอกรถ (Outside Temp °C)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_tpms"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🛞 แรงดันลมยาง 4 ล้อ (TPMS 4-Wheel Pressure)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingBottom="6dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="หน่วยแรงดันลมยาง:"
+                            android:textColor="#B0BEC5"
+                            android:textSize="11sp"
+                            android:layout_marginEnd="8dp" />
+
+                        <RadioGroup
+                            android:id="@+id/rg_tpms_unit"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rb_tpms_psi"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="PSI (↖40 ↗39 | ↙39 ↘39)"
+                                android:textColor="#80CBC4"
+                                android:textSize="11sp"
+                                android:checked="true" />
+
+                            <RadioButton
+                                android:id="@+id/rb_tpms_kpa"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:text="kPa (↖274 ↗270 | ↙270 ↘268)"
+                                android:textColor="#ECEFF1"
+                                android:textSize="11sp" />
+                        </RadioGroup>
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_odo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🛣️ เลขไมล์สะสมรวม (Odometer km)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_speed"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🏎️ ความเร็วรถดิจิทัล (Digital Speed km/h)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_gear"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🕹️ ตำแหน่งเกียร์ปัจจุบัน (Gear P/R/N/D)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- หมวด 2B: สถานะระบบและการเชื่อมต่อ (System Status & Connectivity) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                app:cardCornerRadius="14dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#1E2633"
+                app:cardBackgroundColor="#141A24">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="📡 สถานะระบบและการเชื่อมต่อ (System Indicators)"
+                        android:textColor="#80D8FF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="8dp"
+                        android:text="เลือกเปิด-ปิดสถานะการทำงานเพื่อแสดงบน Stock Bar หรือ Overlay"
+                        android:textColor="#90A4AE"
+                        android:textSize="11sp" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_sim"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="📶 สัญญาณซิม 4G / มือถือ (Cellular Signal / SIM)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_wifi"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="📶 สัญญาณ Wi-Fi (Wi-Fi Status and Signal)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_gps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="📍 การเข้าถึงตำแหน่ง (GPS / Location Indicator)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_camera_dvr"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🎥 กล้องบันทึกหน้ารถ DASHCAM (🔴 REC ขณะกำลังบันทึกภาพ)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_bluetooth"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="📶 บลูทูธ (Bluetooth Connected Indicator)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+
+            <!-- TAB 2: STYLE, COLORS & LAYOUT -->
+            <LinearLayout
+                android:id="@+id/tab_container_style"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+            <!-- หมวด 3: ความโปร่งใส & รูปแบบการแสดงผล (Transparency & Layout) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                app:cardCornerRadius="14dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#1E2633"
+                app:cardBackgroundColor="#141A24">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <!-- ตัวเลือกโหมดการแสดงผล (Display Mode: Stock Bar vs Floating Pill) -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🚘 โหมดการแสดงผล (Display Mode)"
+                        android:textColor="#00E676"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="เลือกเป็นวิดเจ็ตลอยอิสระ หรือแทนที่แถบสถานะด้านบนของรถ (Stock Bar)"
+                        android:textColor="#90A4AE"
+                        android:textSize="11sp" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_display_mode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="12dp">
+
+                        <RadioButton
+                            android:id="@+id/rb_mode_floating"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="วิดเจ็ตลอย (Overlay Pill)"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp"
+                            android:checked="true" />
+
+                        <RadioButton
+                            android:id="@+id/rb_mode_stock_bar"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:text="ติดแถบบนจอรถ (Stock Bar)"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp" />
+                    </RadioGroup>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#1E2A38"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🎛️ ความโปร่งใสของพื้นหลัง (Background Opacity)"
+                        android:textColor="#80D8FF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="ปรับเฉพาะความเข้มของกรอบพื้นหลัง ตัวหนังสือและไอคอนยังคงคมชัด 100%"
+                        android:textColor="#90A4AE"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="8dp">
+
+                        <SeekBar
+                            android:id="@+id/seek_overlay_opacity"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:max="100"
+                            android:progress="85" />
+
+                        <TextView
+                            android:id="@+id/tv_opacity_value"
+                            android:layout_width="48dp"
+                            android:layout_height="wrap_content"
+                            android:gravity="end"
+                            android:text="85%"
+                            android:textColor="#69F0AE"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- ปรับขนาด Overlay (Scale / Size) -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="🔍 ขนาดของแถบ Overlay (Scale Size 70% - 200%)"
+                        android:textColor="#FFD54F"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="8dp">
+
+                        <SeekBar
+                            android:id="@+id/seek_overlay_scale"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:max="200"
+                            android:progress="100" />
+
+                        <TextView
+                            android:id="@+id/tv_scale_value"
+                            android:layout_width="48dp"
+                            android:layout_height="wrap_content"
+                            android:gravity="end"
+                            android:text="100%"
+                            android:textColor="#FFD54F"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- สลับทิศทาง Layout แนวนอน / แนวตั้ง -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="14dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="📐 สไตล์การจัดเรียงแถบ (Layout Orientation)"
+                            android:textColor="#B388FF"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/rg_overlay_orientation"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rb_orientation_horizontal"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="แนวนอน"
+                                android:textColor="#ECEFF1"
+                                android:checked="true" />
+
+                            <RadioButton
+                                android:id="@+id/rb_orientation_vertical"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="แนวตั้ง"
+                                android:textColor="#ECEFF1" />
+                        </RadioGroup>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- หมวด 4: ปรับแต่งสีตัวอักษรและสีพื้นหลัง (Custom Colors & Themes) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                app:cardCornerRadius="14dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="#1E2633"
+                app:cardBackgroundColor="#141A24">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🎨 ธีมสีตัวเลข &amp; ตัวอักษร (Text Color Theme)"
+                        android:textColor="#40C4FF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_text_color_theme"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="6dp">
+
+                        <RadioButton
+                            android:id="@+id/rb_text_color_white"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="ขาว OEM"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp"
+                            android:checked="true" />
+
+                        <RadioButton
+                            android:id="@+id/rb_text_color_cyan"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="ฟ้าสปอร์ต"
+                            android:textColor="#40C4FF"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rb_text_color_emerald"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="เขียวอีโค"
+                            android:textColor="#69F0AE"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rb_text_color_amber"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="ส้มเรซซิ่ง"
+                            android:textColor="#FFB74D"
+                            android:textSize="12sp" />
+                    </RadioGroup>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#1E2A38"
+                        android:layout_marginTop="10dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🌌 ธีมสีพื้นหลังแถบสถานะ (Background Color Theme)"
+                        android:textColor="#B388FF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_bg_color_theme"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="6dp">
+
+                        <RadioButton
+                            android:id="@+id/rb_bg_color_black"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="ดำมืด OEM"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp"
+                            android:checked="true" />
+
+                        <RadioButton
+                            android:id="@+id/rb_bg_color_glass"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="💧 Liquid Glass"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rb_bg_color_midnight"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="มิดไนท์บลู"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp" />
+
+                        <RadioButton
+                            android:id="@+id/rb_bg_color_transparent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="ใสโปร่งแสง"
+                            android:textColor="#ECEFF1"
+                            android:textSize="12sp" />
+                    </RadioGroup>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 4. ACTION CONTROLS & RESET BUTTON -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_field_order"
+                    android:layout_width="0dp"
+                    android:layout_height="54dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
+                    android:text="↕️ เรียงลำดับข้อมูล"
+                    android:textSize="13sp"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_reset_pos"
+                    android:layout_width="0dp"
+                    android:layout_height="54dp"
+                    android:layout_weight="1"
+                    android:text="🎯 คืนค่าตำแหน่ง Overlay (Reset)"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="12dp"
+                    app:backgroundTint="#0277BD" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_save_config"
+                    android:layout_width="0dp"
+                    android:layout_height="54dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:text="💾 บันทึกการตั้งค่า"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="12dp"
+                    app:backgroundTint="#00C853" />
+            </LinearLayout>
+
+            </LinearLayout>
         </LinearLayout>
-
-        <!-- Donate Button -->
-        <Button
-            android:id="@+id/btn_donate"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:backgroundTint="#FF6F00"
-            android:text="@string/btn_donate"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tv_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:textColor="#81C784"
-            android:textSize="12sp" />
-
-    </LinearLayout>
-</ScrollView>
+    </androidx.core.widget.NestedScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

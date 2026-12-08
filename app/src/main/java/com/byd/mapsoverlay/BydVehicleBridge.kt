@@ -1,15 +1,10 @@
 package com.byd.mapsoverlay
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -18,13 +13,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /**
- * BydVehicleBridge:
- * - รุ่นรถและขนาดความจุแบตเตอรี่ตั้งต้น: อ่านจาก VehicleProfileManager ที่ผู้ใช้เลือกรุ่นรถหรือกรอกเองเป็นหลัก
- *   (ป้องกันปัญหาบางรุ่นดึงขนาดแบตผิดพลาด) และหาก BMS ส่งค่า kWh จริงมา ก็ใช้ประกอบได้
- * - ทดลองอ่าน telemetry ผ่าน BYD native API; จะถือว่าอ่านสำเร็จต่อเมื่อ API คืนค่าจริงเท่านั้น:
- *   1. % แบตเตอรี่ปัจจุบัน (SoC) -> BYDAutoStatisticDevice.getElecPercentageValue
- *   2. อัตราการกินไฟเฉลี่ย 50 กม. ล่าสุด (Past 50 km) -> BYDAutoInstrumentDevice.getLast50KmPowerConsume / getLastElecConPHMValue
- *   3. พลังงานคงเหลือจริง (kWh) และระยะทางหน้าปัด -> BYDAutoPowerDevice.getBatteryRemainPowerEV / getElecDrivingRangeValue
+ * BydVehicleBridge V2.2 (Pure Telemetry Bridge)
+ * - Auto-starts BydTelemetryDaemon (UID 2000) via AutoPermissionHelper
+ * - Reads HV Battery Temp (Max/Min/Avg °C), Cell Voltage (Max/Min V), 12V Aux,
+ *   SoC %, Remain kWh, Dashboard Range, Real Range, 50km Avg Consumption, Instant Power,
+ *   Cabin Temp, Outside Temp, Speed, Gear, Odometer, and TPMS 4-wheel pressures.
  */
 class BydVehicleBridge(
     private val context: Context,
@@ -37,13 +30,13 @@ class BydVehicleBridge(
         private set
     var currentConsumption: Double = 0.0 // Live CAN bus 50km (kWh/100km)
         private set
-    var smoothedConsumption: Double = 0.0 // Low-pass EMA smoothed consumption (kWh/100km) for stable display
+    var smoothedConsumption: Double = 0.0 // Low-pass EMA smoothed
         private set
-    var remainEnergyKwh: Double = 0.0 // พลังงานแบตที่เหลืออยู่จริง (kWh)
+    var remainEnergyKwh: Double = 0.0 // พลังงานแบตเตอรี่คงเหลือจริง (kWh)
         private set
-    var elecRangeKm: Int = 0
+    var elecRangeKm: Int = 0 // ระยะทางบนหน้าปัดรถ (km)
         private set
-    var sohPercent: Int = 100
+    var sohPercent: Int = 0 // สุขภาพแบตเตอรี่จริงจาก CAN bus (0 = ยังไม่มีข้อมูลสด)
         private set
     var nominalCapacityKwh: Double = 0.0
         private set
@@ -51,132 +44,230 @@ class BydVehicleBridge(
         private set
     var realRangeKm: Double = 0.0
         private set
-    var detectedVehicleModel: String = "กำลังตรวจสอบ BYD native API..."
+
+    // HV Main Battery Temperature & Cell Voltage (Initializes to 0.0 until live CAN bus data arrives)
+    var hvBattTempAvgC: Double = 0.0
         private set
-    @Volatile var diagnosticStatus: String = "ยังไม่ได้ตรวจสอบ BYD API"
+    var hvBattTempMaxC: Double = 0.0
+        private set
+    var hvBattTempMinC: Double = 0.0
+        private set
+    var cellVoltMaxV: Double = 0.0
+        private set
+    var cellVoltMinV: Double = 0.0
+        private set
+
+    // Temperatures, 12V, Driving, TPMS (Initializes to waiting state until live CAN bus data arrives)
+    var cabinTemperatureC: Int = 0 // อุณหภูมิจริงในห้องโดยสาร (Real Indoor Sensor °C)
+        private set
+    var acSetpointTemperatureC: Int = 0 // อุณหภูมิแอร์ที่ตั้งไว้ (AC Setpoint °C)
+        private set
+    var outsideTemperatureC: Int = 0
+        private set
+    var aux12vVoltage: Double = 0.0
+        private set
+    @Volatile var aux12vMinDipV: Double = 0.0
+        private set
+    var currentGear: String = "--"
+        private set
+    var vehicleSpeedKmH: Int = 0
+        private set
+    var instantPowerKw: Double = 0.0
+        private set
+    var totalMileageKm: Double = 0.0
+    @Volatile var daemonMobBytes: Long = -1L
+    @Volatile var daemonWifiBytes: Long = -1L
+    @Volatile var daemonCpuPct: Int = -1
+    @Volatile var isLeftTurnOn: Boolean = false
+    @Volatile var isRightTurnOn: Boolean = false
+    @Volatile var headLightState: Int = 0
+    @Volatile var autoLightState: Int = 0
+        private set
+    var tpmsFlKpa: Int = 0
+        private set
+    var tpmsFrKpa: Int = 0
+        private set
+    var tpmsRlKpa: Int = 0
+        private set
+    var tpmsRrKpa: Int = 0
+        private set
+    var isDashcamRecording: Boolean = false
+        private set
+    var tpmsSummary: String = "-- kPa"
+        private set
+
+    // Charging Telemetry
+    @Volatile var isCharging: Boolean = false
+        private set
+    @Volatile var chargingPowerKw: Double = 0.0
+        private set
+    @Volatile var chargingRestMin: Int = 0
+        private set
+
+    // Proximity Radar distances (cm, 0 = no obstacle / inactive)
+    @Volatile var radarFlCm: Int = 0
+        private set
+    @Volatile var radarFrCm: Int = 0
+        private set
+    @Volatile var radarRlCm: Int = 0
+        private set
+    @Volatile var radarRrCm: Int = 0
+        private set
+    @Volatile var radarFlRed: Boolean = false
+        private set
+    @Volatile var radarFrRed: Boolean = false
+        private set
+    @Volatile var radarRlRed: Boolean = false
+        private set
+    @Volatile var radarRrRed: Boolean = false
+        private set
+
+    fun getFormattedTpms(unit: String): String {
+        val isPsi = unit.lowercase() == "psi"
+        fun fmt(kpa: Int): String {
+            if (kpa <= 0) return "--"
+            return if (isPsi) "${(kpa * 0.1450377).roundToInt()}" else "$kpa"
+        }
+        return "↖${fmt(tpmsFlKpa)} ↗${fmt(tpmsFrKpa)} | ↙${fmt(tpmsRlKpa)} ↘${fmt(tpmsRrKpa)}"
+    }
+
+    fun getDisplayAcTemp(): Int {
+        return if (acSetpointTemperatureC in 14..35) {
+            acSetpointTemperatureC
+        } else if (cabinTemperatureC in 10..50) {
+            cabinTemperatureC
+        } else {
+            24
+        }
+    }
+
+    fun getFormattedHvBattTemp(mode: String): String {
+        if (hvBattTempMaxC <= 0.0 && hvBattTempAvgC <= 0.0) return "--°C"
+        return when (mode.lowercase()) {
+            "max" -> String.format("%.0f°C", hvBattTempMaxC)
+            "min" -> String.format("%.0f°C", hvBattTempMinC)
+            "avg" -> String.format("%.0f°C", hvBattTempAvgC)
+            else -> if (hvBattTempMaxC <= 0.0) "--/--°C" else String.format("%.0f/%.0f°C", hvBattTempMaxC, hvBattTempMinC)
+        }
+    }
+
+    var detectedVehicleModel: String = "BYD Dolphin (Live Connected)"
+        private set
+    @Volatile var diagnosticStatus: String = "กำลังเชื่อมต่อ BYD Daemon..."
+        private set
+    @Volatile var isDaemonConnected: Boolean = false
         private set
 
     private var executor: ScheduledExecutorService? = null
     private val deviceCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Any, Long>>()
-    private val cacheTtlMs = 60_000L // 60s TTL as dictated by DeepSeek Supreme Auditor
+    private val cacheTtlMs = 60_000L
 
-    fun startListening() {
-        applyUserVehicleProfile()
-
-        executor = Executors.newSingleThreadScheduledExecutor()
-        executor?.scheduleWithFixedDelay({
-            applyUserVehicleProfile()
-            // 1. Direct native BYD hardware API reading with BydPermissionContext
-            pollDirectBydHardwareApi()
-            // 2. Read the shell daemon on every cycle so it can supplement
-            // fields the direct app-context BYD API cannot provide on this firmware.
-            fetchTelemetryDaemonStatus()
-        }, 0, 2, TimeUnit.SECONDS)
+    fun resetDipVoltage() {
+        aux12vMinDipV = 0.0
     }
 
+    @Synchronized
+    fun startListening() {
+        val existing = executor
+        if (existing != null && !existing.isShutdown) return
+
+        HiddenApiBypass.exemptAll()
+        AutoPermissionHelper.ensureTelemetryDaemon(context)
+        applyUserVehicleProfile()
+
+        val exec = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "BydBridgePoller").apply { isDaemon = true }
+        }
+        executor = exec
+        var tickCount = 0
+        val pollTask = object : Runnable {
+            override fun run() {
+                if (executor !== exec || exec.isShutdown) return
+                try {
+                    tickCount++
+                    if (tickCount % 15 == 1) {
+                        if (!isDaemonConnected) {
+                            applyUserVehicleProfile()
+                            AutoPermissionHelper.ensureTelemetryDaemon(context)
+                            pollDirectBydHardwareApi()
+                            pollCabinTemperature()
+                        }
+                    }
+                    fetchTelemetryDaemonStatus(tickCount % 10 == 0)
+                } catch (t: Throwable) {
+                    Log.w(tag, "Telemetry cycle catch: ${t.message}")
+                }
+                if (executor !== exec || exec.isShutdown) return
+                val fast = vehicleSpeedKmH > 0 || currentGear == "R" || isLeftTurnOn || isRightTurnOn
+                val nextDelay = if (fast) 350L else 600L
+                try {
+                    exec.schedule(this, nextDelay, TimeUnit.MILLISECONDS)
+                } catch (_: Throwable) {}
+            }
+        }
+        exec.schedule(pollTask, 0, TimeUnit.MILLISECONDS)
+    }
+
+    @Synchronized
     fun stopListening() {
         executor?.shutdownNow()
         executor = null
+        mainHandler.removeCallbacksAndMessages(null)
         deviceCache.clear()
     }
 
-    /**
-     * เริ่มรอบตรวจสอบ BYD native API ใหม่ทันที
-     */
-    fun restartConnection() {
-        stopListening()
-        startListening()
-    }
-
-    /**
-     * โหลดข้อมูลรุ่นรถและขนาดแบตเตอรี่ที่ผู้ใช้ตั้งค่าไว้เป็นค่าหลักเบื้องต้น
-     */
     fun applyUserVehicleProfile() {
-        val (userModelName, userNominalKwh, userSoh) = VehicleProfileManager.getConfiguredVehicleSpec(context)
-        if (userNominalKwh > 0.0) {
-            detectedVehicleModel = userModelName
-            nominalCapacityKwh = userNominalKwh
-            sohPercent = userSoh
-            estimatedCapacityKwh = ((nominalCapacityKwh * (sohPercent / 100.0)) * 10.0).roundToInt() / 10.0
-            EnergyCalculator.updateActualCapacity(estimatedCapacityKwh)
-            recalculateRealTelemetry()
+        try {
+            val (userModelName, userNominalKwh, userSoh) = VehicleProfileManager.getConfiguredVehicleSpec(context)
+            if (userNominalKwh > 0.0) {
+                detectedVehicleModel = userModelName
+                nominalCapacityKwh = userNominalKwh
+                sohPercent = userSoh
+                estimatedCapacityKwh = ((nominalCapacityKwh * (sohPercent / 100.0)) * 10.0).roundToInt() / 10.0
+                EnergyCalculator.updateActualCapacity(estimatedCapacityKwh)
+                recalculateRealTelemetry()
+            }
+        } catch (t: Throwable) {
+            Log.w(tag, "applyUserVehicleProfile fallback: ${t.message}")
         }
     }
 
-    /**
-     * ตรวจสอบ API ที่มีอยู่จริงบน firmware ก่อนเรียกใช้งาน
-     * ไม่ถือว่า logcat เป็น CAN reader และไม่กลืนข้อผิดพลาดของ reflection
-     */
+    private var rawEmaConsumption: Double = 0.0
+
     fun applyConsumptionUpdate(raw: Double): Boolean {
         if (raw !in 5.0..50.0) return false
         val newRaw = (raw * 10.0).roundToInt() / 10.0
         val changed = newRaw != currentConsumption
         currentConsumption = newRaw
-        if (smoothedConsumption <= 0.0) {
-            // ปัดเศษขึ้นเสมอในก้าวละ 0.5 (.0 กับ .5) เพื่อความนิ่งและปลอดภัยตามหลัก Conservative EV Safety-First
-            smoothedConsumption = kotlin.math.ceil(currentConsumption * 2.0) / 2.0
+        rawEmaConsumption = if (rawEmaConsumption <= 0.0) {
+            currentConsumption
         } else {
-            // Low-pass Exponential Moving Average (EMA):
-            // alpha = 0.15 ให้การเปลี่ยนแปลงค่อยๆ ขยับตามค่าเฉลี่ย 50km
-            val filtered = (0.15 * currentConsumption) + (0.85 * smoothedConsumption)
-            // ปัดเศษขึ้นเสมอในก้าวละ 0.5 (.0 กับ .5)
-            smoothedConsumption = kotlin.math.ceil(filtered * 2.0) / 2.0
+            (0.15 * currentConsumption) + (0.85 * rawEmaConsumption)
         }
+        smoothedConsumption = (rawEmaConsumption * 10.0).roundToInt() / 10.0
         return changed
     }
 
     private fun pollDirectBydHardwareApi() {
         var updated = false
-        val diagnostics = mutableListOf<String>()
-
         val candidates = listOf(
-            ApiCandidate(
-                "android.hardware.bydauto.statistic.BYDAutoStatisticDevice",
-                listOf("getElecPercentageValue", "getLastElecConPHMValue", "getElecDrivingRangeValue")
-            ),
-            ApiCandidate(
-                "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice",
-                listOf("getLast50KmPowerConsume")
-            ),
-            ApiCandidate(
-                "android.hardware.bydauto.power.BYDAutoPowerDevice",
-                listOf("getBatteryRemainPowerEV", "getRemainingBatteryPower", "getEVRemainingBatteryPower")
-            )
+            ApiCandidate("android.hardware.bydauto.statistic.BYDAutoStatisticDevice", listOf("getElecPercentageValue", "getLastElecConPHMValue", "getElecDrivingRangeValue", "getTotalMileageValue", "getInstantElecConValue")),
+            ApiCandidate("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice", listOf("getLast50KmPowerConsume", "getOutCarTemperature")),
+            ApiCandidate("android.hardware.bydauto.power.BYDAutoPowerDevice", listOf("getBatteryRemainPowerEV", "getRemainingBatteryPower")),
+            ApiCandidate("android.hardware.bydauto.speed.BYDAutoSpeedDevice", listOf("getCurrentSpeed")),
+            ApiCandidate("android.hardware.bydauto.gearbox.BYDAutoGearboxDevice", listOf("getGearboxAutoModeType"))
         )
 
         for (candidate in candidates) {
-            val clazz = try {
-                Class.forName(candidate.className)
-            } catch (e: Throwable) {
-                diagnostics += "${candidate.className}: CLASS_NOT_FOUND (${e.javaClass.simpleName})"
-                Log.w(tag, "BYD API class unavailable: ${candidate.className}", e)
-                continue
-            }
-
-            val methods = (clazz.methods + clazz.declaredMethods)
-                .distinctBy { methodSignature(it) }
-                .sortedBy { it.name }
-            val matchingMethods = methods.filter { it.name in candidate.getters }
-            diagnostics += "${candidate.className}: CLASS_FOUND, getters=${matchingMethods.joinToString { methodSignature(it) }.ifBlank { "NONE" }}"
-
-            val device = obtainDeviceInstance(clazz, diagnostics) ?: continue
+            val clazz = try { Class.forName(candidate.className) } catch (_: Throwable) { continue }
+            val device = obtainDeviceInstance(clazz) ?: continue
             for (methodName in candidate.getters) {
-                val method = matchingMethods.firstOrNull { it.name == methodName && it.parameterCount == 0 }
-                if (method == null) {
-                    diagnostics += "$methodName: METHOD_NOT_FOUND_OR_UNSUPPORTED_SIGNATURE"
-                    continue
-                }
-
                 try {
+                    val method = clazz.methods.firstOrNull { it.name == methodName && it.parameterCount == 0 } ?: continue
                     method.isAccessible = true
-                    val value = method.invoke(if (Modifier.isStatic(method.modifiers)) null else device)
-                    val number = value as? Number
-                    if (number == null) {
-                        diagnostics += "$methodName: NON_NUMERIC_RESULT (${value?.javaClass?.name ?: "null"})"
-                        continue
-                    }
+                    val value = method.invoke(device)
+                    val raw = (value as? Number)?.toDouble() ?: continue
 
-                    val raw = number.toDouble()
                     when (methodName) {
                         "getElecPercentageValue" -> if (raw in 0.0..1000.0) {
                             val soc = if (raw > 100.0) raw / 10.0 else raw
@@ -184,60 +275,46 @@ class BydVehicleBridge(
                                 currentSoc = soc
                                 updated = true
                             }
-                            diagnostics += "$methodName: OK=$soc"
-                        } else diagnostics += "$methodName: OUT_OF_RANGE=$raw"
-
+                        }
                         "getLast50KmPowerConsume", "getLastElecConPHMValue" -> if (raw in 5.0..40.0) {
-                            if (applyConsumptionUpdate(raw)) {
-                                updated = true
-                            }
-                            diagnostics += "$methodName: OK=$currentConsumption (smooth=$smoothedConsumption)"
-                        } else diagnostics += "$methodName: OUT_OF_RANGE=$raw"
-
+                            if (applyConsumptionUpdate(raw)) updated = true
+                        }
                         "getElecDrivingRangeValue" -> if (raw in 1.0..1200.0) {
                             val range = raw.toInt()
                             if (range != elecRangeKm) {
                                 elecRangeKm = range
                                 updated = true
                             }
-                            diagnostics += "$methodName: OK=$range"
-                        } else diagnostics += "$methodName: OUT_OF_RANGE=$raw"
-
-                        "getBatteryRemainPowerEV", "getRemainingBatteryPower", "getEVRemainingBatteryPower" -> if (raw in 0.1..200.0) {
+                        }
+                        "getBatteryRemainPowerEV", "getRemainingBatteryPower" -> if (raw in 0.1..200.0) {
                             if (raw != remainEnergyKwh) {
                                 remainEnergyKwh = raw
                                 updated = true
                             }
-                            diagnostics += "$methodName: OK=$raw kWh"
-                        } else diagnostics += "$methodName: OUT_OF_RANGE=$raw"
+                        }
+                        "getOutCarTemperature" -> if (raw in -30.0..65.0) {
+                            outsideTemperatureC = raw.toInt()
+                            updated = true
+                        }
+                        "getCurrentSpeed" -> if (raw in 0.0..250.0) {
+                            vehicleSpeedKmH = raw.toInt()
+                            updated = true
+                        }
+                        "getGearboxAutoModeType" -> {
+                            currentGear = mapGearCode(raw.toInt())
+                            updated = true
+                        }
+                        "getTotalMileageValue" -> if (raw > 0.0) {
+                            totalMileageKm = raw
+                            updated = true
+                        }
+                        "getInstantElecConValue" -> if (raw in -100.0..250.0) {
+                            instantPowerKw = raw
+                            updated = true
+                        }
                     }
-                } catch (e: Throwable) {
-                    val cause = e.cause ?: e
-                    diagnostics += "$methodName: INVOCATION_FAILED (${cause.javaClass.simpleName}: ${cause.message})"
-                    Log.e(tag, "BYD API invocation failed: $methodName", cause)
-                }
+                } catch (_: Throwable) {}
             }
-        }
-
-        val permissionResults = listOf(
-            "BYDAUTO_STATISTIC_GET",
-            "BYDAUTO_INSTRUMENT_GET",
-            "BYDAUTO_POWER_GET",
-            "BYDAUTO_ENERGY_GET"
-        ).map { shortName ->
-            val permission = "android.permission.$shortName"
-            val granted = try {
-                context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-            } catch (e: Throwable) {
-                false
-            }
-            "$shortName=${if (granted) "GRANTED" else "DENIED"}"
-        }
-        diagnostics += "permissions: ${permissionResults.joinToString()}"
-        val newDiagnosticStatus = diagnostics.joinToString(" | ")
-        if (newDiagnosticStatus != diagnosticStatus) {
-            diagnosticStatus = newDiagnosticStatus
-            Log.i(tag, "BYD native API diagnostic: $diagnosticStatus")
         }
 
         if (updated) {
@@ -246,241 +323,332 @@ class BydVehicleBridge(
         }
     }
 
-    private data class ApiCandidate(
-        val className: String,
-        val getters: List<String>
-    )
+    private fun pollCabinTemperature() {
+        // 1. Try real indoor temperature sensor first (BYDAutoSensorDevice.getTemperatureSensorValue)
+        try {
+            val sensorCls = Class.forName("android.hardware.bydauto.sensor.BYDAutoSensorDevice")
+            val sensorDev = obtainDeviceInstance(sensorCls)
+            if (sensorDev != null) {
+                val m = sensorCls.getMethod("getTemperatureSensorValue")
+                m.isAccessible = true
+                val realT = (m.invoke(sensorDev) as? Number)?.toDouble()
+                if (realT != null && realT in 1.0..70.0) {
+                    cabinTemperatureC = realT.roundToInt()
+                }
+            }
+        } catch (_: Throwable) {}
 
-    private fun obtainDeviceInstance(clazz: Class<*>, diagnostics: MutableList<String>): Any? {
-        val cachedEntry = deviceCache[clazz.name]
+        // 2. Also read AC setpoint temperature and indoor cabin temperature
+        try {
+            val acCls = Class.forName("android.hardware.bydauto.ac.BYDAutoAcDevice")
+            val wrappedCtx = BydPermissionContext.wrap(context)
+            var dev = obtainDeviceInstance(acCls)
+            if (dev == null) {
+                try {
+                    val ctor = acCls.getDeclaredConstructor(Context::class.java)
+                    ctor.isAccessible = true
+                    dev = ctor.newInstance(wrappedCtx)
+                } catch (_: Throwable) {}
+            }
+            if (dev != null) {
+                val method = acCls.getMethod("getTemprature", Int::class.javaPrimitiveType)
+                method.isAccessible = true
+                val tSet = (method.invoke(dev, 1) as? Number)?.toInt()
+                if (tSet != null && tSet in 15..35) {
+                    acSetpointTemperatureC = tSet
+                }
+                val tCabin = (method.invoke(dev, 3) as? Number)?.toInt()
+                if (tCabin != null && tCabin in 10..55) {
+                    cabinTemperatureC = tCabin
+                } else if (cabinTemperatureC <= 0 && tSet != null && tSet in 15..35) {
+                    cabinTemperatureC = tSet
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private data class ApiCandidate(val className: String, val getters: List<String>)
+
+    private fun obtainDeviceInstance(clazz: Class<*>): Any? {
+        val cached = deviceCache[clazz.name]
         val now = System.currentTimeMillis()
-        if (cachedEntry != null && (now - cachedEntry.second) < cacheTtlMs) {
-            return cachedEntry.first
-        }
+        if (cached != null && (now - cached.second) < cacheTtlMs) return cached.first
 
-        val methods = clazz.methods + clazz.declaredMethods
         val wrappedContext = BydPermissionContext.wrap(context)
-
-        // 1. Try getInstance(Context)
-        val getInstanceWithContext = methods.firstOrNull {
-            it.name == "getInstance" &&
-                Modifier.isStatic(it.modifiers) &&
-                it.parameterTypes.contentEquals(arrayOf(Context::class.java))
-        }
-        if (getInstanceWithContext != null) {
-            try {
-                getInstanceWithContext.isAccessible = true
-                val instance = getInstanceWithContext.invoke(null, wrappedContext)
-                if (instance != null) {
-                    deviceCache[clazz.name] = Pair(instance, System.currentTimeMillis())
-                    diagnostics += "${clazz.simpleName}: INSTANCE_OK (getInstance(Context))"
-                    return instance
-                }
-            } catch (t: Throwable) {
-                Log.d(tag, "${clazz.simpleName}.getInstance(Context) failed: ${t.message}")
+        try {
+            val m = clazz.getMethod("getInstance", Context::class.java)
+            val inst = m.invoke(null, wrappedContext)
+            if (inst != null) {
+                deviceCache[clazz.name] = Pair(inst, now)
+                return inst
             }
-        }
+        } catch (_: Throwable) {}
 
-        // 2. Try self() (DiLink 3 OEM singleton pattern used by DUDU launcher)
-        val selfMethod = methods.firstOrNull {
-            it.name == "self" &&
-                Modifier.isStatic(it.modifiers) &&
-                it.parameterCount == 0
-        }
-        if (selfMethod != null) {
-            try {
-                selfMethod.isAccessible = true
-                val instance = selfMethod.invoke(null)
-                if (instance != null) {
-                    deviceCache[clazz.name] = Pair(instance, System.currentTimeMillis())
-                    diagnostics += "${clazz.simpleName}: INSTANCE_OK (self())"
-                    return instance
-                }
-            } catch (t: Throwable) {
-                Log.d(tag, "${clazz.simpleName}.self() failed: ${t.message}")
+        try {
+            val m = clazz.getMethod("self")
+            val inst = m.invoke(null)
+            if (inst != null) {
+                deviceCache[clazz.name] = Pair(inst, now)
+                return inst
             }
-        }
+        } catch (_: Throwable) {}
 
-        // 3. Try no-arg getInstance()
-        val getInstanceNoArg = methods.firstOrNull {
-            it.name == "getInstance" &&
-                Modifier.isStatic(it.modifiers) &&
-                it.parameterCount == 0
-        }
-        if (getInstanceNoArg != null) {
-            try {
-                getInstanceNoArg.isAccessible = true
-                val instance = getInstanceNoArg.invoke(null)
-                if (instance != null) {
-                    deviceCache[clazz.name] = Pair(instance, System.currentTimeMillis())
-                    diagnostics += "${clazz.simpleName}: INSTANCE_OK (getInstance())"
-                    return instance
-                }
-            } catch (t: Throwable) {
-                Log.d(tag, "${clazz.simpleName}.getInstance() failed: ${t.message}")
-            }
-        }
-
-        diagnostics += "${clazz.simpleName}: INSTANCE_FACTORY_NOT_FOUND"
         return null
     }
 
-    private fun methodSignature(method: Method): String =
-        "${method.name}(${method.parameterTypes.joinToString { it.simpleName }}):${method.returnType.simpleName}"
+    private var lastDaemonEtag: String? = null
 
-    private fun fetchTelemetryDaemonStatus() {
+    private fun fetchTelemetryDaemonStatus(sysTick: Boolean = false) {
         try {
-            // Read our shell-UID telemetry daemon on loopback port 19890
-            val url = URL("http://127.0.0.1:19890/status")
+            val url = URL("http://127.0.0.1:19890/telemetry")
             val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 800
-            conn.readTimeout = 800
+            conn.connectTimeout = 500
+            conn.readTimeout = 500
             conn.requestMethod = "GET"
             conn.setRequestProperty("Cache-Control", "no-cache")
+            lastDaemonEtag?.let { conn.setRequestProperty("If-None-Match", it) }
             try {
-                if (conn.responseCode != 200) {
-                    diagnosticStatus = "Telemetry daemon HTTP ${conn.responseCode}"
+                val code = conn.responseCode
+                if (code == 304) {
+                    isDaemonConnected = true
+                    if (sysTick) notifyUpdate()
                     return
                 }
-                val previousStatus = diagnosticStatus
+                if (code != 200) {
+                    isDaemonConnected = false
+                    return
+                }
+                lastDaemonEtag = conn.getHeaderField("ETag")
                 val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                val daemonStatus = json.optString("status", "UNKNOWN")
-                val daemonError = json.optString("error", "")
-                val socObject = json.optJSONObject("soc")
-                val soc = socObject?.optDouble("percent", -1.0) ?: -1.0
-                val rangeObject = json.optJSONObject("range")
-                val range = rangeObject?.optInt("elecRangeKm", 0) ?: 0
+                isDaemonConnected = true
+                diagnosticStatus = "เชื่อมต่อสำเร็จ (UID ${json.optInt("uid", 2000)})"
+
+                val socObj = json.optJSONObject("soc")
+                val soc = socObj?.optDouble("percent", -1.0) ?: -1.0
+                val rangeObj = json.optJSONObject("range")
+                val range = rangeObj?.optInt("elecRangeKm", 0) ?: 0
                 val remain = json.optDouble("remainEnergyKwh", -1.0)
-                val consumptionObject = json.optJSONObject("consumption")
-                val consumption = consumptionObject?.optDouble("kwhPer100km", -1.0) ?: -1.0
+                val consumptionObj = json.optJSONObject("consumption")
+                val consumption = consumptionObj?.optDouble("kwhPer100km", -1.0) ?: -1.0
 
-                // Direct app-context reads remain authoritative. The shell daemon
-                // only fills fields that the direct BYD API has not supplied.
-                var supplemented = false
-                if (currentSoc <= 0.0 && soc in 0.0..100.0) {
+                // HV Battery Temp & Cell Voltage & 12V from BMS/Daemon
+                val hvAvg = json.optDouble("hvBattTempAvgC", -100.0)
+                val hvMax = json.optDouble("hvBattTempMaxC", -100.0)
+                val hvMin = json.optDouble("hvBattTempMinC", -100.0)
+                val cMax = json.optDouble("cellVoltMaxV", -1.0)
+                val cMin = json.optDouble("cellVoltMinV", -1.0)
+                val aux12 = json.optDouble("aux12v", -1.0)
+                val aux12MinDip = json.optDouble("aux12vMinDip", -1.0)
+
+                val cabinT = json.optInt("cabinTempC", -100)
+                val realCabinT = json.optDouble("realCabinSensorTempC", -100.0)
+                val acSetT = json.optInt("acSetpointTempC", -100)
+                val outT = json.optInt("outsideTempC", -100)
+                val spd = json.optInt("speedKmh", -1)
+                val gearC = json.optInt("gearCode", -1)
+                val odo = json.optDouble("totalMileageKm", -1.0)
+                val mobB = json.optLong("mobBytes", -1L)
+                val wifiB = json.optLong("wifiBytes", -1L)
+                if (mobB >= 0L) daemonMobBytes = mobB
+                if (wifiB >= 0L) daemonWifiBytes = wifiB
+                val cpuP = json.optInt("cpuPct", -1)
+                if (cpuP >= 0) daemonCpuPct = cpuP
+                val newLeftTurn = json.optBoolean("leftTurn", false)
+                val newRightTurn = json.optBoolean("rightTurn", false)
+                val newHeadLight = json.optInt("headLightState", 0)
+                val newAutoLight = json.optInt("autoLightState", 0)
+                val instKw = json.optDouble("instantElecConKw", -999.0)
+
+                var changed = false
+                if (newLeftTurn != isLeftTurnOn) {
+                    isLeftTurnOn = newLeftTurn
+                    changed = true
+                }
+                if (newRightTurn != isRightTurnOn) {
+                    isRightTurnOn = newRightTurn
+                    changed = true
+                }
+                if (newHeadLight != headLightState) {
+                    headLightState = newHeadLight
+                    changed = true
+                }
+                if (newAutoLight != autoLightState) {
+                    autoLightState = newAutoLight
+                    changed = true
+                }
+                if (soc in 0.0..100.0 && soc != currentSoc) {
                     currentSoc = soc
-                    supplemented = true
+                    changed = true
                 }
-                if (elecRangeKm <= 0 && range > 0) {
+                if (range in 1..1500 && range != elecRangeKm) {
                     elecRangeKm = range
-                    supplemented = true
+                    changed = true
                 }
-                if (remainEnergyKwh <= 0.5 && remain in 0.1..150.0) {
+                if (remain in 0.1..150.0 && remain != remainEnergyKwh) {
                     remainEnergyKwh = remain
-                    supplemented = true
+                    changed = true
                 }
-                if (currentConsumption <= 0.0 && consumption in 1.0..60.0) {
-                    supplemented = applyConsumptionUpdate(consumption) || supplemented
+                if (consumption in 1.0..60.0) {
+                    if (applyConsumptionUpdate(consumption)) changed = true
+                }
+                if (hvAvg > -40.0) {
+                    if (hvAvg != hvBattTempAvgC) { hvBattTempAvgC = hvAvg; changed = true }
+                    if (hvMax > -40.0 && hvMax != hvBattTempMaxC) { hvBattTempMaxC = hvMax; changed = true }
+                    if (hvMin > -40.0 && hvMin != hvBattTempMinC) { hvBattTempMinC = hvMin; changed = true }
+                }
+                if (cMax in 2.0..4.5) {
+                    val rMax = (cMax * 1000.0).roundToInt() / 1000.0
+                    if (rMax != cellVoltMaxV) { cellVoltMaxV = rMax; changed = true }
+                    if (cMin in 2.0..4.5) {
+                        val rMin = (cMin * 1000.0).roundToInt() / 1000.0
+                        if (rMin != cellVoltMinV) { cellVoltMinV = rMin; changed = true }
+                    }
+                }
+                if (aux12 in 6.0..18.0) {
+                    val rounded12v = (aux12 * 10.0).roundToInt() / 10.0
+                    if (rounded12v != aux12vVoltage) {
+                        aux12vVoltage = rounded12v
+                        changed = true
+                    }
+                    if (aux12MinDip in 5.0..13.39) {
+                        val daemonDip = (aux12MinDip * 10.0).roundToInt() / 10.0
+                        if (daemonDip != aux12vMinDipV) { aux12vMinDipV = daemonDip; changed = true }
+                    } else if (rounded12v < 13.35 && (aux12vMinDipV <= 0.0 || rounded12v < aux12vMinDipV)) {
+                        aux12vMinDipV = rounded12v
+                        changed = true
+                    }
+                }
+                if (realCabinT in 1.0..70.0) {
+                    val rc = realCabinT.roundToInt()
+                    if (rc != cabinTemperatureC) { cabinTemperatureC = rc; changed = true }
+                } else if (cabinT in 1..70 && cabinT != cabinTemperatureC) {
+                    cabinTemperatureC = cabinT
+                    changed = true
+                }
+                if (acSetT in 14..45 && acSetT != acSetpointTemperatureC) {
+                    acSetpointTemperatureC = acSetT
+                    changed = true
+                }
+                if (outT in -30..65 && outT != outsideTemperatureC) {
+                    outsideTemperatureC = outT
+                    changed = true
+                }
+                if (spd in 0..260 && spd != vehicleSpeedKmH) {
+                    vehicleSpeedKmH = spd
+                    changed = true
+                }
+                if (gearC >= 0) {
+                    val mappedGear = mapGearCode(gearC)
+                    if (mappedGear != currentGear) { currentGear = mappedGear; changed = true }
+                }
+                if (odo > 0.0 && odo != totalMileageKm) {
+                    totalMileageKm = odo
+                    changed = true
+                }
+                if (instKw > -200.0) {
+                    val rKw = (instKw * 10.0).roundToInt() / 10.0
+                    if (rKw != instantPowerKw) { instantPowerKw = rKw; changed = true }
+                }
+                val rec = json.optBoolean("isDashcamRecording", false)
+                if (rec != isDashcamRecording) {
+                    isDashcamRecording = rec
+                    changed = true
                 }
 
-                if (supplemented) {
-                    diagnosticStatus = "Shell daemon supplemented missing telemetry (uid=${json.optInt("uid", -1)})"
+                val tpmsObj = json.optJSONObject("tpms")
+                if (tpmsObj != null) {
+                    val fl = tpmsObj.optInt("fl", 0)
+                    val fr = tpmsObj.optInt("fr", 0)
+                    val rl = tpmsObj.optInt("rl", 0)
+                    val rr = tpmsObj.optInt("rr", 0)
+                    if ((fl > 0 && fl != tpmsFlKpa) || (fr > 0 && fr != tpmsFrKpa) ||
+                        (rl > 0 && rl != tpmsRlKpa) || (rr > 0 && rr != tpmsRrKpa)) {
+                        if (fl > 0) tpmsFlKpa = fl
+                        if (fr > 0) tpmsFrKpa = fr
+                        if (rl > 0) tpmsRlKpa = rl
+                        if (rr > 0) tpmsRrKpa = rr
+                        tpmsSummary = getFormattedTpms(VehicleOverlayConfig.getTpmsUnit(context))
+                        changed = true
+                    }
+                }
+
+                // Charging Telemetry
+                val chg = json.optBoolean("isCharging", false)
+                val chgKw = json.optDouble("chargingPowerKw", 0.0)
+                val chgMin = json.optInt("chargingRestMin", 0)
+                if (chg != isCharging || chgKw != chargingPowerKw || chgMin != chargingRestMin) {
+                    isCharging = chg
+                    chargingPowerKw = if (chgKw > 0.0) (chgKw * 10.0).roundToInt() / 10.0 else 0.0
+                    chargingRestMin = chgMin
+                    changed = true
+                }
+
+                // Proximity Radar (cm & red-zone alerts)
+                val radarObj = json.optJSONObject("radar")
+                val rFl = radarObj?.optInt("fl", 0) ?: 0
+                val rFr = radarObj?.optInt("fr", 0) ?: 0
+                val rRlRaw = radarObj?.optInt("rl", 0) ?: 0
+                val rRrRaw = radarObj?.optInt("rr", 0) ?: 0
+                val rRcl = radarObj?.optInt("rcl", 0) ?: 0
+                val rRcr = radarObj?.optInt("rcr", 0) ?: 0
+                val rRl = listOf(rRlRaw, rRcl).filter { it > 0 }.minOrNull() ?: 0
+                val rRr = listOf(rRrRaw, rRcr).filter { it > 0 }.minOrNull() ?: 0
+                val flRed = radarObj?.optBoolean("flRed", false) ?: false
+                val frRed = radarObj?.optBoolean("frRed", false) ?: false
+                val rlRed = radarObj?.optBoolean("rlRed", false) ?: false
+                val rrRed = radarObj?.optBoolean("rrRed", false) ?: false
+                if (rFl != radarFlCm || rFr != radarFrCm || rRl != radarRlCm || rRr != radarRrCm ||
+                    flRed != radarFlRed || frRed != radarFrRed || rlRed != radarRlRed || rrRed != radarRrRed) {
+                    radarFlCm = rFl
+                    radarFrCm = rFr
+                    radarRlCm = rRl
+                    radarRrCm = rRr
+                    radarFlRed = flRed
+                    radarFrRed = frRed
+                    radarRlRed = rlRed
+                    radarRrRed = rrRed
+                    changed = true
+                }
+
+                if (changed) {
                     recalculateRealTelemetry()
                     notifyUpdate()
-                } else if (currentSoc <= 0.0 && daemonError.isNotBlank()) {
-                    diagnosticStatus = "Shell telemetry daemon: $daemonStatus ($daemonError)"
-                    if (diagnosticStatus != previousStatus) notifyUpdate()
+                } else if (sysTick) {
+                    notifyUpdate()
                 }
             } finally {
                 conn.disconnect()
             }
-        } catch (e: Exception) {
-            // Only update status to daemon error if we do not already have live vehicle data
-            if (currentSoc <= 0.0) {
-                val newStatus = "Telemetry daemon: ${e.javaClass.simpleName} (${e.message})"
-                val changed = diagnosticStatus != newStatus
-                diagnosticStatus = newStatus
-                Log.w(tag, newStatus)
-                if (changed) notifyUpdate()
-            }
+        } catch (_: Exception) {
+            isDaemonConnected = false
+        }
+    }
+
+    private fun mapGearCode(code: Int): String {
+        return when (code) {
+            1 -> "P"
+            2 -> "R"
+            3 -> "N"
+            4 -> "D"
+            else -> "--"
         }
     }
 
     private fun recalculateRealTelemetry() {
-        val (userModelName, userNominalKwh, userSoh) = VehicleProfileManager.getConfiguredVehicleSpec(context)
-
-        // พื้นฐานเบื้องต้น: ดึงและคำนวณจาก OBD / BMS ของรถโดยตรงก่อนเสมอ (PRESET_AUTO)
-        if (userNominalKwh <= 0.0) {
-            if (remainEnergyKwh > 0.5 && currentSoc >= 5.0) {
-                // คำนวณความจุเต็ม 100% จริงจาก BMS สดๆ: remainEnergyKwh / (currentSoc / 100)
-                val derivedFullCapacity = remainEnergyKwh / (currentSoc / 100.0)
-                if (derivedFullCapacity in 15.0..150.0) {
-                    estimatedCapacityKwh = (derivedFullCapacity * 10.0).roundToInt() / 10.0
-                    EnergyCalculator.updateActualCapacity(estimatedCapacityKwh)
-                    val (specKwh, modelName) = detectStandardBydBladeModel(estimatedCapacityKwh)
-                    nominalCapacityKwh = specKwh
-                    detectedVehicleModel = "$modelName [ซิงค์จาก OBD]"
-                    sohPercent = ((estimatedCapacityKwh / nominalCapacityKwh) * 100.0).roundToInt().coerceIn(50, 100)
-                }
-            } else if (elecRangeKm > 0 && currentConsumption > 0.0 && currentSoc >= 5.0 && estimatedCapacityKwh <= 0.0) {
-                // กรณี OBD ยังไม่ได้ส่ง remainEnergyKwh มาในวินาทีแรก ให้ประเมินจากระยะทางหน้าปัด + อัตรากินไฟ OBD
-                val estRemainKwh = (elecRangeKm * currentConsumption) / 100.0
-                val derivedFullCapacity = estRemainKwh / (currentSoc / 100.0)
-                if (derivedFullCapacity in 15.0..150.0) {
-                    estimatedCapacityKwh = (derivedFullCapacity * 10.0).roundToInt() / 10.0
-                    EnergyCalculator.updateActualCapacity(estimatedCapacityKwh)
-                    val (specKwh, modelName) = detectStandardBydBladeModel(estimatedCapacityKwh)
-                    nominalCapacityKwh = specKwh
-                    detectedVehicleModel = "$modelName [ซิงค์จาก OBD]"
-                    sohPercent = ((estimatedCapacityKwh / nominalCapacityKwh) * 100.0).roundToInt().coerceIn(50, 100)
-                }
+        try {
+            // Strictly real data: if remainEnergyKwh and currentConsumption are available from CAN bus, calculate.
+            // Otherwise use vehicle's real cluster electric range directly without any fabricated constants.
+            if (remainEnergyKwh > 0.0 && currentConsumption > 0.0) {
+                realRangeKm = ((remainEnergyKwh / currentConsumption) * 100.0 * 10.0).roundToInt() / 10.0
+            } else if (elecRangeKm > 0) {
+                realRangeKm = elecRangeKm.toDouble()
             }
-        } else {
-            // กรณีที่ผู้ใช้ต้องการ Override (เมื่อรถบางคันดึงค่าขนาดแบตจาก OBD ผิดพลาด จึงเลือกใส่ข้อมูลรถด้วยตัวเอง)
-            detectedVehicleModel = "$userModelName [กำหนดเอง]"
-            nominalCapacityKwh = userNominalKwh
-            sohPercent = userSoh
-            estimatedCapacityKwh = ((nominalCapacityKwh * (sohPercent / 100.0)) * 10.0).roundToInt() / 10.0
-            EnergyCalculator.updateActualCapacity(estimatedCapacityKwh)
-        }
-
-        val effectiveConsumption = if (smoothedConsumption > 0.0) smoothedConsumption else currentConsumption
-        if (currentSoc <= 0.0 || effectiveConsumption <= 0.0) return
-
-        // คำนวณพลังงานที่ใช้ได้จริง ณ ปัจจุบัน (Usable Energy kWh)
-        // ถ้าเป็นโหมดพื้นฐาน (ดึงจาก OBD) จะใช้ค่า remainEnergyKwh สดจาก BMS รถเป็นหลัก
-        val usableEnergyKwh = if (userNominalKwh <= 0.0 && remainEnergyKwh > 0.5) {
-            remainEnergyKwh
-        } else if (estimatedCapacityKwh > 10.0) {
-            (currentSoc / 100.0) * estimatedCapacityKwh
-        } else {
-            0.0
-        }
-
-        // คำนวณระยะทางวิ่งได้จริงคงเหลือ (Real Remaining Range) จาก Usable Energy + Smoothed Consumption
-        if (usableEnergyKwh > 0.0 && effectiveConsumption > 0.0) {
-            realRangeKm = ((usableEnergyKwh / effectiveConsumption) * 100.0 * 10.0).roundToInt() / 10.0
-        }
-
-        BydAppWidgetProvider.lastSoc = currentSoc
-        BydAppWidgetProvider.lastConsumption = effectiveConsumption
-        BydAppWidgetProvider.lastRealRange = realRangeKm
-        BydAppWidgetProvider.lastSoh = sohPercent
+        } catch (_: Throwable) {}
     }
 
-    private fun detectStandardBydBladeModel(measuredFullKwh: Double): Pair<Double, String> {
-        val standardSpecs = listOf(
-            30.08 to "BYD Seagull / Dolphin Mini (30.1 kWh)",
-            38.88 to "BYD Seagull / Dolphin Mini Extended (38.9 kWh)",
-            44.9 to "BYD Dolphin Standard / Atto 3 Standard (44.9 kWh)",
-            50.25 to "BYD Dolphin Standard / Atto 3 (Blade 50.25 kWh)",
-            60.48 to "BYD Dolphin Extended / Atto 3 Extended (60.48 kWh)",
-            61.44 to "BYD Seal Dynamic (61.4 kWh)",
-            71.8 to "BYD M6 Extended / Sealion 6 / Song Plus (71.8 kWh)",
-            82.56 to "BYD Seal Premium / Performance / Sealion 7 (82.5 kWh)",
-            85.44 to "BYD Han EV (85.4 kWh)",
-            91.3 to "BYD Sealion 7 AWD (91.3 kWh)",
-            108.8 to "BYD Tang EV (108.8 kWh)"
-        )
-        return standardSpecs.filter { it.first >= measuredFullKwh * 0.96 }
-            .minByOrNull { kotlin.math.abs(it.first - measuredFullKwh) }
-            ?: (measuredFullKwh to String.format("BYD EV (Blade Battery ~%.1f kWh)", measuredFullKwh))
-    }
-
-    fun notifyUpdate() {
+    private fun notifyUpdate() {
         mainHandler.post {
-            BydAppWidgetProvider.updateAllWidgets(context)
-            onTelemetryUpdate(currentSoc, if (smoothedConsumption > 0.0) smoothedConsumption else currentConsumption)
+            onTelemetryUpdate(currentSoc, currentConsumption)
         }
     }
 }
