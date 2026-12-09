@@ -53,6 +53,7 @@ class OverlayService : Service() {
     private var tv12v: TextView? = null
     private var tvTpms: TextView? = null
     private var tvOdo: TextView? = null
+    private var tvAccel: TextView? = null
     private var tvCpuRam: TextView? = null
     private var tvTurnLeft: TextView? = null
     private var tvTurnRight: TextView? = null
@@ -80,6 +81,7 @@ class OverlayService : Service() {
     private var container12v: View? = null
     private var containerTpms: View? = null
     private var containerOdo: View? = null
+    private var containerAccel: View? = null
     private var containerCpuRam: View? = null
     private var lastCpuTotal: Long = 0L
     private var lastCpuIdle: Long = 0L
@@ -390,6 +392,7 @@ class OverlayService : Service() {
         tv12v = v.findViewById(R.id.tv_v2_12v)
         tvTpms = v.findViewById(R.id.tv_v2_tpms)
         tvOdo = v.findViewById(R.id.tv_v2_odo)
+        tvAccel = v.findViewById(R.id.tv_v2_accel)
         tvCpuRam = v.findViewById(R.id.tv_v2_cpu_ram)
         tvTurnLeft = v.findViewById(R.id.tv_v2_turn_left)
         tvTurnRight = v.findViewById(R.id.tv_v2_turn_right)
@@ -415,6 +418,7 @@ class OverlayService : Service() {
         container12v = v.findViewById(R.id.container_v2_12v)
         containerTpms = v.findViewById(R.id.container_v2_tpms)
         containerOdo = v.findViewById(R.id.container_v2_odo)
+        containerAccel = v.findViewById(R.id.container_v2_accel)
         containerCpuRam = v.findViewById(R.id.container_v2_cpu_ram)
         containerGearSpeed = v.findViewById(R.id.container_v2_gear_speed)
 
@@ -456,7 +460,8 @@ class OverlayService : Service() {
             v.findViewById(R.id.divider_v2_12v),
             v.findViewById(R.id.divider_v2_out_temp),
             v.findViewById(R.id.divider_v2_odo),
-            v.findViewById(R.id.divider_v2_7)
+            v.findViewById(R.id.divider_v2_7),
+            v.findViewById(R.id.divider_v2_accel)
         )
 
         applyUserFieldPreferences()
@@ -654,6 +659,7 @@ class OverlayService : Service() {
         val show12v = VehicleOverlayConfig.isShow12v(this)
         val showTpms = VehicleOverlayConfig.isShowTpmsPressure(this)
         val showOdo = VehicleOverlayConfig.isShowOdo(this)
+        val showAccel = VehicleOverlayConfig.isShowAccel(this)
         val showGear = VehicleOverlayConfig.isShowGear(this)
         val showSpeed = VehicleOverlayConfig.isShowSpeed(this)
         val showGearSpeed = showGear || showSpeed
@@ -671,6 +677,7 @@ class OverlayService : Service() {
         container12v?.visibility = if (show12v) View.VISIBLE else View.GONE
         containerTpms?.visibility = if (showTpms) View.VISIBLE else View.GONE
         containerOdo?.visibility = if (showOdo) View.VISIBLE else View.GONE
+        containerAccel?.visibility = if (showAccel) View.VISIBLE else View.GONE
         val anySys = VehicleOverlayConfig.isShowCpu(this) || VehicleOverlayConfig.isShowRam(this) || VehicleOverlayConfig.isShowNet(this)
         containerCpuRam?.visibility = if (anySys) View.VISIBLE else View.GONE
         containerGearSpeed?.visibility = if (showGearSpeed) View.VISIBLE else View.GONE
@@ -696,7 +703,6 @@ class OverlayService : Service() {
         if (isPortrait && isStockBar) {
             containerTpms?.visibility = View.GONE
             container12v?.visibility = View.GONE
-            containerSoh?.visibility = View.GONE
             containerOutTemp?.visibility = View.GONE
             containerInstPower?.visibility = View.GONE
             containerCellVolt?.visibility = View.GONE
@@ -738,6 +744,7 @@ class OverlayService : Service() {
                 "12v" to Pair(container12v, allDividers.getOrNull(10)),
                 "out_temp" to Pair(containerOutTemp, allDividers.getOrNull(11)),
                 "odo" to Pair(containerOdo, allDividers.getOrNull(12)),
+                "accel" to Pair(containerAccel, allDividers.getOrNull(13)),
                 "speed" to Pair(containerGearSpeed, null),
                 "gear" to Pair(containerGearSpeed, null)
             )
@@ -816,7 +823,7 @@ class OverlayService : Service() {
         val textValueViews = listOf(
             tvSoc, tvKwh, tvDashRange, tvRealRange, tvHvTemp, tvCellVolt,
             tvConsumption, tvInstPower, tvOutTemp, tvSoh, tv12v, tvTpms,
-            tvOdo, tvCpuRam, tvSpeed, tvGear
+            tvOdo, tvAccel, tvCpuRam, tvSpeed, tvGear
         )
         for (tv in textValueViews) {
             tv?.setTextColor(primaryTextColor)
@@ -906,7 +913,7 @@ class OverlayService : Service() {
         val allTv = listOf(
             tvSoc, tvKwh, tvRealRange, tvDashRange, tvHvTemp, tvCellVolt,
             tvConsumption, tvInstPower, tvOutTemp, tvSoh,
-            tv12v, tvTpms, tvOdo, tvCpuRam, tvGear, tvSpeed
+            tv12v, tvTpms, tvOdo, tvAccel, tvCpuRam, tvGear, tvSpeed
         )
         val statusTv = listOf(
             tvStatusCamera, tvStatusGps, tvStatusBt, tvStatusWifi, tvStatusSim
@@ -1139,6 +1146,7 @@ class OverlayService : Service() {
         tvTpms.setColorIfChanged(if (hasTpmsAlert) android.graphics.Color.parseColor("#FF5252") else currentThemeTextColor)
         updatePulseAlert(tvTpms, hasTpmsAlert)
         tvOdo.setTextIfChanged(if (bydBridge.totalMileageKm > 0) String.format("%.0f km", bydBridge.totalMileageKm) else "-- km")
+        tvAccel.setTextIfChanged(if (bydBridge.accelPct in 0..100) "ACC ${bydBridge.accelPct}%" else "ACC --%")
         val sysItems = mutableListOf<Pair<String, String>>()
         if (VehicleOverlayConfig.isShowCpu(this)) {
             sysItems.add("CPU" to "${getCpuUsagePercent()}%")
@@ -1305,8 +1313,17 @@ class OverlayService : Service() {
         val fr = bydBridge.radarFrCm
         val rl = bydBridge.radarRlCm
         val rr = bydBridge.radarRrCm
+        val pFl = bydBridge.radarPFl
+        val pFr = bydBridge.radarPFr
+        val pRl = bydBridge.radarPRl
+        val pRr = bydBridge.radarPRr
 
-        fun fmtCm(cm: Int): String = if (cm in 1..50) "${cm}cm" else ">50cm"
+        fun fmtSide(cm: Int, probe: Int, isRed: Boolean): String = when {
+            cm in 1..149 -> "${cm}cm"
+            isRed || probe >= 3 -> "ใกล้มาก"
+            probe == 2 -> "ระวัง"
+            else -> "ปกติ"
+        }
 
         val radarEnabled = VehicleOverlayConfig.isShowRadarAlert(this)
         val chargingEnabled = VehicleOverlayConfig.isShowChargingMode(this)
@@ -1319,9 +1336,9 @@ class OverlayService : Service() {
             isRearClose || isFrontClose -> {
                 banner.visibility = View.VISIBLE
                 banner.text = if (isRearClose) {
-                    "🔴 REAR L:${fmtCm(rl)} / R:${fmtCm(rr)}"
+                    "🔴 REAR L:${fmtSide(rl, pRl, bydBridge.radarRlRed)} / R:${fmtSide(rr, pRr, bydBridge.radarRrRed)}"
                 } else {
-                    "🔴 FRONT L:${fmtCm(fl)} / R:${fmtCm(fr)}"
+                    "🔴 FRONT L:${fmtSide(fl, pFl, bydBridge.radarFlRed)} / R:${fmtSide(fr, pFr, bydBridge.radarFrRed)}"
                 }
                 banner.setTextColor(android.graphics.Color.parseColor("#FFFFFF"))
                 banner.background = android.graphics.drawable.GradientDrawable().apply {

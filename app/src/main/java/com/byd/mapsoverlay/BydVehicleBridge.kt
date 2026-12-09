@@ -72,6 +72,8 @@ class BydVehicleBridge(
         private set
     var vehicleSpeedKmH: Int = 0
         private set
+    @Volatile var accelPct: Int = -1
+        private set
     var instantPowerKw: Double = 0.0
         private set
     var totalMileageKm: Double = 0.0
@@ -120,6 +122,14 @@ class BydVehicleBridge(
     @Volatile var radarRlRed: Boolean = false
         private set
     @Volatile var radarRrRed: Boolean = false
+        private set
+    @Volatile var radarPFl: Int = 0
+        private set
+    @Volatile var radarPFr: Int = 0
+        private set
+    @Volatile var radarPRl: Int = 0
+        private set
+    @Volatile var radarPRr: Int = 0
         private set
 
     fun getFormattedTpms(unit: String): String {
@@ -445,6 +455,8 @@ class BydVehicleBridge(
                 val acSetT = json.optInt("acSetpointTempC", -100)
                 val outT = json.optInt("outsideTempC", -100)
                 val spd = json.optInt("speedKmh", -1)
+                val newAccel = json.optInt("accelPct", -1)
+                val daemonSoh = json.optInt("sohPercent", 0)
                 val gearC = json.optInt("gearCode", -1)
                 val odo = json.optDouble("totalMileageKm", -1.0)
                 val mobB = json.optLong("mobBytes", -1L)
@@ -487,6 +499,19 @@ class BydVehicleBridge(
                 if (remain in 0.1..150.0 && remain != remainEnergyKwh) {
                     remainEnergyKwh = remain
                     changed = true
+                }
+                if (daemonSoh in 1..100) {
+                    if (daemonSoh != sohPercent) {
+                        sohPercent = daemonSoh
+                        changed = true
+                    }
+                } else if (sohPercent <= 0 && currentSoc >= 10.0 && remainEnergyKwh > 0.0) {
+                    val nominalKwh = if (nominalCapacityKwh > 0.0) nominalCapacityKwh else 44.9
+                    val estSoh = ((remainEnergyKwh / (currentSoc / 100.0)) / nominalKwh * 100.0).roundToInt().coerceIn(1, 100)
+                    if (estSoh != sohPercent) {
+                        sohPercent = estSoh
+                        changed = true
+                    }
                 }
                 if (consumption in 1.0..60.0) {
                     if (applyConsumptionUpdate(consumption)) changed = true
@@ -535,6 +560,10 @@ class BydVehicleBridge(
                 }
                 if (spd in 0..260 && spd != vehicleSpeedKmH) {
                     vehicleSpeedKmH = spd
+                    changed = true
+                }
+                if (newAccel in -1..100 && newAccel != accelPct) {
+                    accelPct = newAccel
                     changed = true
                 }
                 if (gearC >= 0) {
@@ -598,8 +627,13 @@ class BydVehicleBridge(
                 val frRed = radarObj?.optBoolean("frRed", false) ?: false
                 val rlRed = radarObj?.optBoolean("rlRed", false) ?: false
                 val rrRed = radarObj?.optBoolean("rrRed", false) ?: false
+                val pFl = radarObj?.optInt("pFl", 0) ?: 0
+                val pFr = radarObj?.optInt("pFr", 0) ?: 0
+                val pRl = radarObj?.optInt("pRl", 0) ?: 0
+                val pRr = radarObj?.optInt("pRr", 0) ?: 0
                 if (rFl != radarFlCm || rFr != radarFrCm || rRl != radarRlCm || rRr != radarRrCm ||
-                    flRed != radarFlRed || frRed != radarFrRed || rlRed != radarRlRed || rrRed != radarRrRed) {
+                    flRed != radarFlRed || frRed != radarFrRed || rlRed != radarRlRed || rrRed != radarRrRed ||
+                    pFl != radarPFl || pFr != radarPFr || pRl != radarPRl || pRr != radarPRr) {
                     radarFlCm = rFl
                     radarFrCm = rFr
                     radarRlCm = rRl
@@ -608,6 +642,10 @@ class BydVehicleBridge(
                     radarFrRed = frRed
                     radarRlRed = rlRed
                     radarRrRed = rrRed
+                    radarPFl = pFl
+                    radarPFr = pFr
+                    radarPRl = pRl
+                    radarPRr = pRr
                     changed = true
                 }
 

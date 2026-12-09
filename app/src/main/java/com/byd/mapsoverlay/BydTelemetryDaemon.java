@@ -90,6 +90,7 @@ public final class BydTelemetryDaemon {
     private static volatile boolean wasDcDcActive = false;
     private static volatile long dcDcOffSinceMs = 0L;
     private static volatile boolean seededDipFromLog = false;
+    private static volatile int fastAccelPct = -1;
     private static volatile JSONObject fastRadarSnapshot = new JSONObject();
     private static final int[] cbRadarDist = new int[16];
     private static final int[] cbRadarProbe = new int[16];
@@ -567,6 +568,11 @@ public final class BydTelemetryDaemon {
                 if (gearbox == null) gearbox = getDevice("android.hardware.bydauto.gearbox.BYDAutoGearboxDevice", context);
 
                 Double spd = number(speedDev, "getCurrentSpeed");
+                Double accel = number(speedDev, "getAccelerateDeepness");
+                if (accel == null) accel = number(speedDev, "getAccelerateValue");
+                if (accel != null && accel >= 0.0 && accel <= 100.0) {
+                    fastAccelPct = (int) Math.round(accel);
+                }
                 Integer gear = integer(gearbox, "getGearboxAutoModeType");
                 if (gear == null) gear = integer(gearbox, "getCurrentGear");
                 double curSpd = (spd != null && spd >= 0 && spd <= 300) ? spd : 0.0;
@@ -609,14 +615,10 @@ public final class BydTelemetryDaemon {
                     boolean frRed = (frCm >= 1 && frCm <= 35) || (pFr >= stateRed);
                     boolean rlRed = (rlCm >= 1 && rlCm <= 35) || (pRl >= stateRed);
                     boolean rrRed = (rrCm >= 1 && rrCm <= 35) || (pRr >= stateRed);
-                    if (flRed && (flCm <= 0 || flCm >= 150)) flCm = 28;
-                    else if (pFl == stateYellow && (flCm <= 0 || flCm >= 150)) flCm = 45;
-                    if (frRed && (frCm <= 0 || frCm >= 150)) frCm = 28;
-                    else if (pFr == stateYellow && (frCm <= 0 || frCm >= 150)) frCm = 45;
-                    if (rlRed && (rlCm <= 0 || rlCm >= 150)) rlCm = 28;
-                    else if (pRl == stateYellow && (rlCm <= 0 || rlCm >= 150)) rlCm = 45;
-                    if (rrRed && (rrCm <= 0 || rrCm >= 150)) rrCm = 28;
-                    else if (pRr == stateYellow && (rrCm <= 0 || rrCm >= 150)) rrCm = 45;
+                    if (flCm >= 150) flCm = 0;
+                    if (frCm >= 150) frCm = 0;
+                    if (rlCm >= 150) rlCm = 0;
+                    if (rrCm >= 150) rrCm = 0;
 
                     JSONObject rObj = new JSONObject();
                     if (flCm > 0) rObj.put("fl", flCm);
@@ -645,6 +647,7 @@ public final class BydTelemetryDaemon {
                         if (fastRadarSnapshot != null && fastRadarSnapshot.length() > 0) cur.put("radar", fastRadarSnapshot);
                         else cur.remove("radar");
                         if (spd != null && spd >= 0 && spd <= 300) cur.put("speedKmh", spd.intValue());
+                        cur.put("accelPct", fastAccelPct);
                         if (gear != null) cur.put("gearCode", gear);
                         snapshotSeq.incrementAndGet();
                     }
@@ -674,6 +677,7 @@ public final class BydTelemetryDaemon {
         Object sensor = null;
         Object chargingDev = null;
         Object radarDev = null;
+        Object energyDev = null;
         long lastLog = 0;
 
         while (!Thread.currentThread().isInterrupted()) {
@@ -700,6 +704,7 @@ public final class BydTelemetryDaemon {
                 if (sensor == null) sensor = getDevice("android.hardware.bydauto.sensor.BYDAutoSensorDevice", context);
                 if (chargingDev == null) chargingDev = getDevice("android.hardware.bydauto.charging.BYDAutoChargingDevice", context);
                 if (radarDev == null) radarDev = getDevice("android.hardware.bydauto.radar.BYDAutoRadarDevice", context);
+                if (energyDev == null) energyDev = getDevice("android.hardware.bydauto.energy.BYDAutoEnergyDevice", context);
 
                 JSONObject data = new JSONObject();
                 data.put("daemonVersion", 16);
@@ -848,6 +853,12 @@ public final class BydTelemetryDaemon {
                     data.put("range", rangeObject);
                 }
                 if (remain != null && remain > 0 && remain < 200) data.put("remainEnergyKwh", remain);
+                Double sdkSoh = numberAny(statistic, "getBatteryHealth", "getSOH", "getSoh", "getElecBatteryHealth");
+                if (sdkSoh == null) sdkSoh = numberAny(power, "getBatteryHealth", "getSOH", "getSoh");
+                if (sdkSoh == null) sdkSoh = numberAny(energyDev, "getBatteryHealth", "getSOH", "getSoh");
+                if (sdkSoh != null && sdkSoh >= 1.0 && sdkSoh <= 100.0) {
+                    data.put("sohPercent", (int) Math.round(sdkSoh));
+                }
                 if (statisticRemaining != null) data.put("statisticRemainingBatteryPowerRaw", statisticRemaining);
                 if (lastConsumption != null) data.put("lastElecConPHMRaw", lastConsumption);
                 if (consumption != null && consumption > 0 && consumption < 100) {
@@ -946,6 +957,7 @@ public final class BydTelemetryDaemon {
                 }
                 if (outsideTemp != null && outsideTemp >= -40 && outsideTemp <= 70) data.put("outsideTempC", outsideTemp);
                 if (currentSpeed != null && currentSpeed >= 0 && currentSpeed <= 300) data.put("speedKmh", currentSpeed.intValue());
+                data.put("accelPct", fastAccelPct);
                 if (gearCode != null) data.put("gearCode", gearCode);
 
                 if (tpmsFl != null || tpmsFr != null || tpmsRl != null || tpmsRr != null) {

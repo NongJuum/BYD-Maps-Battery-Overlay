@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var switchOdo: SwitchCompat
     private lateinit var switchSpeed: SwitchCompat
     private lateinit var switchGear: SwitchCompat
+    private lateinit var switchAccel: SwitchCompat
 
     // Selection Switches - Group 3 (System Status Indicators)
     private lateinit var switchSim: SwitchCompat
@@ -198,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         switchOdo = findViewById(R.id.switch_show_odo)
         switchSpeed = findViewById(R.id.switch_show_speed)
         switchGear = findViewById(R.id.switch_show_gear)
+        switchAccel = findViewById(R.id.switch_show_accel)
 
         switchSim = findViewById(R.id.switch_show_sim)
         switchWifi = findViewById(R.id.switch_show_wifi)
@@ -296,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         "odo" -> switchOdo.isChecked
         "speed" -> switchSpeed.isChecked
         "gear" -> switchGear.isChecked
+        "accel" -> switchAccel.isChecked
         else -> false
     }
 
@@ -529,6 +532,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     })
                 }
+                "accel" -> {
+                    addText("ACC", labelSp, labelColor, 4f)
+                    addText("25%", valueSp, textColor)
+                }
             }
         }
     }
@@ -649,6 +656,7 @@ class MainActivity : AppCompatActivity() {
         switchOdo.isChecked = VehicleOverlayConfig.isShowOdo(this)
         switchSpeed.isChecked = VehicleOverlayConfig.isShowSpeed(this)
         switchGear.isChecked = VehicleOverlayConfig.isShowGear(this)
+        switchAccel.isChecked = VehicleOverlayConfig.isShowAccel(this)
 
         switchSim.isChecked = VehicleOverlayConfig.isShowSim(this)
         switchWifi.isChecked = VehicleOverlayConfig.isShowWifi(this)
@@ -772,7 +780,7 @@ class MainActivity : AppCompatActivity() {
             switchSoc, switchKwh, switchRealRange, switchDashRange,
             switchHvBattTemp, switchCellVolt, switchSoh, switch12v,
             switchConsume50km, switchInstPower, switchOutTemp,
-            switchTpms, switchOdo, switchSpeed, switchGear,
+            switchTpms, switchOdo, switchSpeed, switchGear, switchAccel,
             switchSim, switchWifi, switchGps, switchCameraDvr, switchBluetooth
         )
         for (sw in allFieldSwitches) {
@@ -908,6 +916,7 @@ class MainActivity : AppCompatActivity() {
         VehicleOverlayConfig.setShowOdo(this, switchOdo.isChecked)
         VehicleOverlayConfig.setShowSpeed(this, switchSpeed.isChecked)
         VehicleOverlayConfig.setShowGear(this, switchGear.isChecked)
+        VehicleOverlayConfig.setShowAccel(this, switchAccel.isChecked)
 
         VehicleOverlayConfig.setShowSim(this, switchSim.isChecked)
         VehicleOverlayConfig.setShowWifi(this, switchWifi.isChecked)
