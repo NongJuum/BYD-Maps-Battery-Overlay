@@ -658,6 +658,44 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <View
+        android:id="@+id/divider_v2_accel"
+        android:layout_width="1dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:background="#20FFFFFF"
+        android:visibility="gone" />
+
+    <!-- 11. คันเร่ง (Accelerator Pedal %) -->
+    <LinearLayout
+        android:id="@+id/container_v2_accel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="ACC"
+            android:textColor="#90A4AE"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_v2_accel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="ACC --%"
+            android:textColor="#ECEFF1"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <LinearLayout
         android:id="@+id/container_v2_cpu_ram"
         android:layout_width="wrap_content"

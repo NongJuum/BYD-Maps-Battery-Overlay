@@ -27,6 +27,7 @@ object VehicleOverlayConfig {
     const val KEY_SHOW_SPEED = "pref_show_speed"
     const val KEY_SHOW_GEAR = "pref_show_gear"
     const val KEY_SHOW_ODO = "pref_show_odo"
+    const val KEY_SHOW_ACCEL = "show_accel"
 
     // หมวด 3: สภาพแวดล้อม & ยาง TPMS
     const val KEY_SHOW_CABIN_TEMP = "pref_show_cabin_temp"
@@ -97,6 +98,9 @@ object VehicleOverlayConfig {
     fun isShowOdo(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_ODO, false)
     fun setShowOdo(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_SHOW_ODO, value).apply()
 
+    fun isShowAccel(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_ACCEL, true)
+    fun setShowAccel(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_SHOW_ACCEL, enabled).apply()
+
     // หมวด 3: อุณหภูมิและยาง
     @Deprecated("Cabin temp is permanently removed from overlay")
     fun isShowCabinTemp(context: Context): Boolean = false
@@ -153,7 +157,7 @@ object VehicleOverlayConfig {
 
     val DEFAULT_FIELD_ORDER = listOf(
         "soc", "kwh", "real_range", "dash_range", "hv_temp", "cell_volt",
-        "consumption", "inst_power", "out_temp", "soh", "12v", "tpms", "odo", "speed", "gear"
+        "consumption", "inst_power", "out_temp", "soh", "12v", "tpms", "odo", "speed", "gear", "accel"
     )
 
     fun getFieldOrder(context: Context): List<String> {
@@ -186,6 +190,7 @@ object VehicleOverlayConfig {
         "odo" -> "เลขไมล์ (ODO)"
         "speed" -> "ความเร็ว (km/h)"
         "gear" -> "ตำแหน่งเกียร์ (GEAR)"
+        "accel" -> "คันเร่ง/เบรก (ACCEL)"
         else -> key
     }
 

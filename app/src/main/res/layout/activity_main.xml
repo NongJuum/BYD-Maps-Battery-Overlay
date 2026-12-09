@@ -765,6 +765,14 @@
                         android:text="🕹️ ตำแหน่งเกียร์ปัจจุบัน (Gear P/R/N/D)"
                         android:textColor="#ECEFF1"
                         android:showText="false" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_show_accel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="🦶 คันเร่ง/เบรก (Accel / Brake %)"
+                        android:textColor="#ECEFF1"
+                        android:showText="false" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
