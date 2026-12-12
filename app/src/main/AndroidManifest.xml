@@ -3,11 +3,22 @@
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.STATUS_BAR" />
+    <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_LOGS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -15,25 +26,18 @@
     <!-- ทำให้แอปสามารถเชื่อมต่อกับฮาร์ดแวร์รถยนต์ DiLink 3/4/5 ได้เต็มรูปแบบ -->
     <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_INSTRUMENT_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_INSTRUMENT_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_INSTRUMENT_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_POWER_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_POWER_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_POWER_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_ENERGY_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_ENERGY_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_ENERGY_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_CHARGING_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_CHARGING_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_CHARGING_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_SPEED_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_SPEED_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_SPEED_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_BODYWORK_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_BODYWORK_GET" />
-    <uses-permission android:name="android.permission.BYDAUTO_BODYWORK_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_GEARBOX_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_GEARBOX_GET" />
     <uses-permission android:name="android.permission.BYDAUTO_BMS_COMMON" />
@@ -42,6 +46,22 @@
     <uses-permission android:name="android.permission.BYDAUTO_OTA_GET" />
     <uses-permission android:name="android.permission.BYDAUTO_SETTING_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_SETTING_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_ADAS_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_ADAS_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_RADAR_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_RADAR_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_AUDIO_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_AUDIO_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_LIGHT_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_LIGHT_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_AC_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_AC_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_SENSOR_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_SENSOR_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_REMINDER_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_REMINDER_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_TYRE_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_TYRE_GET" />
     <uses-permission android:name="android.permission.BYD" />
     <uses-permission android:name="android.permission.DEVICE_ACC" />
     <uses-permission android:name="android.permission.DEVICE_POWER" />
@@ -61,12 +81,21 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:windowSoftInputMode="stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".AutostartActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <service
             android:name=".MapsNotificationListener"
@@ -84,6 +113,10 @@
             android:foregroundServiceType="connectedDevice">
             <intent-filter>
                 <action android:name="com.byd.mapsoverlay.START_OVERLAY" />
+                <action android:name="com.byd.mapsoverlay.ACTION_CAR_WAKE" />
+                <action android:name="com.byd.mapsoverlay.ACTION_SHOW_OVERLAY" />
+                <action android:name="com.byd.mapsoverlay.ACTION_UPDATE_CONFIG" />
+                <action android:name="com.byd.mapsoverlay.ACTION_RESET_POSITION" />
             </intent-filter>
         </service>
 
@@ -94,11 +127,17 @@
             android:directBootAware="true">
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.SCREEN_ON" />
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.byd.action.ACC_ON" />
+                <action android:name="com.byd.action.IGN_ON" />
+                <action android:name="com.byd.action.ACC_OFF" />
                 <action android:name="com.byd.intent.action.POWER_ON" />
                 <action android:name="com.byd.intent.action.ACC_ON" />
             </intent-filter>
@@ -125,6 +164,19 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <service
+            android:name=".OverlayAccessibilityService"
+            android:exported="true"
+            android:label="BYD Overlay (Above Status Bar)"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_overlay_config" />
+        </service>
 
     </application>
 </manifest>

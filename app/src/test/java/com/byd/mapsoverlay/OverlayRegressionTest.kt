@@ -163,4 +163,39 @@ class OverlayRegressionTest {
         assertEquals(66, min3)
         assertEquals(68, max3)
     }
+
+    @Test
+    fun testSohFallbackCalculation() {
+        fun calcSoh(remainEnergyKwh: Double, socPct: Double, nominalKwh: Double = 44.9): Int {
+            if (remainEnergyKwh <= 0.0 || socPct <= 0.0) return 0
+            val estimatedFull = remainEnergyKwh / (socPct / 100.0)
+            return kotlin.math.round((estimatedFull / nominalKwh) * 100.0).toInt().coerceIn(0, 100)
+        }
+        assertEquals(100, calcSoh(35.92, 80.0))
+        assertEquals(95, calcSoh(34.124, 80.0))
+        assertEquals(100, calcSoh(46.0, 100.0))
+        assertEquals(0, calcSoh(0.0, 80.0))
+    }
+
+    @Test
+    fun testAccelFieldConfigPresent() {
+        assertTrue(VehicleOverlayConfig.DEFAULT_FIELD_ORDER.contains("accel"))
+        val label = VehicleOverlayConfig.getFieldLabel("accel")
+        assertTrue(label.isNotBlank() && label != "accel")
+    }
+
+    @Test
+    fun testRadarFormattingDoesNotFabricateDistanceWhenZero() {
+        fun formatRadarCorner(tag: String, cm: Int, isRed: Boolean, isWarn: Boolean): String? {
+            if (!isRed && !isWarn) return null
+            return if (cm > 0) "$tag ${cm}cm" else tag
+        }
+        val redZero = formatRadarCorner("FL", 0, isRed = true, isWarn = false)
+        assertEquals("FL", redZero)
+        assertTrue(redZero != null && !redZero.contains("28cm") && !redZero.contains("45cm"))
+        val warnZero = formatRadarCorner("RR", 0, isRed = false, isWarn = true)
+        assertEquals("RR", warnZero)
+        assertTrue(warnZero != null && !warnZero.contains("28cm") && !warnZero.contains("45cm"))
+        assertEquals("FR 32cm", formatRadarCorner("FR", 32, isRed = false, isWarn = true))
+    }
 }

@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Clean ISO low-beam headlight housing matching automotive cluster -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13.2,5.5 C17.9,5.5 21.5,8.3 21.5,12 C21.5,15.7 17.9,18.5 13.2,18.5 C11.9,18.5 11.2,16.0 11.2,12 C11.2,8.0 11.9,5.5 13.2,5.5 Z M13.4,7.6 C12.9,7.6 12.7,9.5 12.7,12 C12.7,14.5 12.9,16.4 13.4,16.4 C16.8,16.4 19.3,14.6 19.3,12 C19.3,9.4 16.8,7.6 13.4,7.6 Z" />
+    <!-- 5 parallel angled low-beam rays -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M9.6,6.4 L3.2,8.1 L3.5,9.5 L9.9,7.8 Z M9.3,9.1 L3.2,10.8 L3.5,12.2 L9.6,10.5 Z M9.3,11.8 L3.2,13.5 L3.5,14.9 L9.6,13.2 Z M9.6,14.5 L3.2,16.2 L3.5,17.6 L9.9,15.9 Z M10.1,17.1 L4.6,18.6 L4.9,19.9 L10.4,18.4 Z" />
+</vector>
