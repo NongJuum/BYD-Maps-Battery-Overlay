@@ -26,57 +26,57 @@ class BydVehicleBridge(
     private val tag = "BydVehicleBridge"
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    var currentSoc: Double = 0.0
+    @Volatile var currentSoc: Double = 0.0
         private set
-    var currentConsumption: Double = 0.0 // Live CAN bus 50km (kWh/100km)
+    @Volatile var currentConsumption: Double = 0.0 // Live CAN bus 50km (kWh/100km)
         private set
-    var smoothedConsumption: Double = 0.0 // Low-pass EMA smoothed
+    @Volatile var smoothedConsumption: Double = 0.0 // Low-pass EMA smoothed
         private set
-    var remainEnergyKwh: Double = 0.0 // พลังงานแบตเตอรี่คงเหลือจริง (kWh)
+    @Volatile var remainEnergyKwh: Double = 0.0 // พลังงานแบตเตอรี่คงเหลือจริง (kWh)
         private set
-    var elecRangeKm: Int = 0 // ระยะทางบนหน้าปัดรถ (km)
+    @Volatile var elecRangeKm: Int = 0 // ระยะทางบนหน้าปัดรถ (km)
         private set
-    var sohPercent: Int = 0 // สุขภาพแบตเตอรี่จริงจาก CAN bus (0 = ยังไม่มีข้อมูลสด)
+    @Volatile var sohPercent: Int = 0 // สุขภาพแบตเตอรี่จริงจาก CAN bus (0 = ยังไม่มีข้อมูลสด)
         private set
-    var nominalCapacityKwh: Double = 0.0
+    @Volatile var nominalCapacityKwh: Double = 0.0
         private set
-    var estimatedCapacityKwh: Double = 0.0
+    @Volatile var estimatedCapacityKwh: Double = 0.0
         private set
-    var realRangeKm: Double = 0.0
+    @Volatile var realRangeKm: Double = 0.0
         private set
 
     // HV Main Battery Temperature & Cell Voltage (Initializes to 0.0 until live CAN bus data arrives)
-    var hvBattTempAvgC: Double = 0.0
+    @Volatile var hvBattTempAvgC: Double = 0.0
         private set
-    var hvBattTempMaxC: Double = 0.0
+    @Volatile var hvBattTempMaxC: Double = 0.0
         private set
-    var hvBattTempMinC: Double = 0.0
+    @Volatile var hvBattTempMinC: Double = 0.0
         private set
-    var cellVoltMaxV: Double = 0.0
+    @Volatile var cellVoltMaxV: Double = 0.0
         private set
-    var cellVoltMinV: Double = 0.0
+    @Volatile var cellVoltMinV: Double = 0.0
         private set
 
     // Temperatures, 12V, Driving, TPMS (Initializes to waiting state until live CAN bus data arrives)
-    var cabinTemperatureC: Int = 0 // อุณหภูมิจริงในห้องโดยสาร (Real Indoor Sensor °C)
+    @Volatile var cabinTemperatureC: Int = 0 // อุณหภูมิจริงในห้องโดยสาร (Real Indoor Sensor °C)
         private set
-    var acSetpointTemperatureC: Int = 0 // อุณหภูมิแอร์ที่ตั้งไว้ (AC Setpoint °C)
+    @Volatile var acSetpointTemperatureC: Int = 0 // อุณหภูมิแอร์ที่ตั้งไว้ (AC Setpoint °C)
         private set
-    var outsideTemperatureC: Int = 0
+    @Volatile var outsideTemperatureC: Int = 0
         private set
-    var aux12vVoltage: Double = 0.0
+    @Volatile var aux12vVoltage: Double = 0.0
         private set
     @Volatile var aux12vMinDipV: Double = 0.0
         private set
-    var currentGear: String = "--"
+    @Volatile var currentGear: String = "--"
         private set
-    var vehicleSpeedKmH: Int = 0
+    @Volatile var vehicleSpeedKmH: Int = 0
         private set
     @Volatile var accelPct: Int = -1
         private set
-    var instantPowerKw: Double = 0.0
+    @Volatile var instantPowerKw: Double = 0.0
         private set
-    var totalMileageKm: Double = 0.0
+    @Volatile var totalMileageKm: Double = 0.0
     @Volatile var daemonMobBytes: Long = -1L
     @Volatile var daemonWifiBytes: Long = -1L
     @Volatile var daemonCpuPct: Int = -1
@@ -85,17 +85,17 @@ class BydVehicleBridge(
     @Volatile var headLightState: Int = 0
     @Volatile var autoLightState: Int = 0
         private set
-    var tpmsFlKpa: Int = 0
+    @Volatile var tpmsFlKpa: Int = 0
         private set
-    var tpmsFrKpa: Int = 0
+    @Volatile var tpmsFrKpa: Int = 0
         private set
-    var tpmsRlKpa: Int = 0
+    @Volatile var tpmsRlKpa: Int = 0
         private set
-    var tpmsRrKpa: Int = 0
+    @Volatile var tpmsRrKpa: Int = 0
         private set
-    var isDashcamRecording: Boolean = false
+    @Volatile var isDashcamRecording: Boolean = false
         private set
-    var tpmsSummary: String = "-- kPa"
+    @Volatile var tpmsSummary: String = "-- kPa"
         private set
 
     // Charging Telemetry

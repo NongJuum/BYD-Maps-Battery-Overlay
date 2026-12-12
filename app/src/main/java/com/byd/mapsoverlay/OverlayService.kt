@@ -85,8 +85,11 @@ class OverlayService : Service() {
     private var containerCpuRam: View? = null
     private var lastCpuTotal: Long = 0L
     private var lastCpuIdle: Long = 0L
-    private var cachedCpuPct: Int = 0
-    private var lastCpuReadMs: Long = 0L
+    @Volatile private var cachedCpuPct: Int = 0
+    @Volatile private var lastCpuReadMs: Long = 0L
+    private val sysStatsExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "OverlaySysStats").apply { isDaemon = true }
+    }
     private var containerGearSpeed: View? = null
 
     // System Status Views (Stock Bar Right Section)
@@ -629,7 +632,8 @@ class OverlayService : Service() {
         // Auto Boundary Enforcer: if the overlay expands or is near the right screen edge,
         // automatically shift it so that the tail end is NEVER cut off! (only for floating mode)
         v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (VehicleOverlayConfig.isStockBarMode(this)) return@addOnLayoutChangeListener
+            val isStock = VehicleOverlayConfig.isStockBarMode(this)
+            if (isStock && !sharedPreferences.contains(KEY_STOCK_OVERLAY_X)) return@addOnLayoutChangeListener
             val cp = windowParams ?: return@addOnLayoutChangeListener
             val w = v.width
             if (w <= 0) return@addOnLayoutChangeListener
@@ -637,9 +641,10 @@ class OverlayService : Service() {
             val maxX = (sw - w).coerceAtLeast(0)
             if (cp.x > maxX) {
                 cp.x = maxX
+                val xKey = if (isStock) KEY_STOCK_OVERLAY_X else "overlay_x"
                 try {
                     windowManager?.updateViewLayout(v, cp)
-                    sharedPreferences.edit().putInt("overlay_x", maxX).apply()
+                    sharedPreferences.edit().putInt(xKey, maxX).apply()
                 } catch (_: Throwable) {}
             }
         }
@@ -1387,19 +1392,20 @@ class OverlayService : Service() {
 
         when {
             isRearClose || isFrontClose -> {
-                banner.visibility = View.VISIBLE
-                banner.text = if (isRearClose) {
+                val radarText = if (isRearClose) {
                     "🔴 REAR L:${fmtSide(rl, pRl, bydBridge.radarRlRed)} / R:${fmtSide(rr, pRr, bydBridge.radarRrRed)}"
                 } else {
                     "🔴 FRONT L:${fmtSide(fl, pFl, bydBridge.radarFlRed)} / R:${fmtSide(fr, pFr, bydBridge.radarFrRed)}"
                 }
-                banner.setTextColor(android.graphics.Color.parseColor("#FFFFFF"))
-                banner.background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 6f * d
-                    setColor(android.graphics.Color.parseColor("#D50000"))
-                }
+                if (banner.visibility != View.VISIBLE) banner.visibility = View.VISIBLE
+                banner.setTextIfChanged(radarText)
                 if (lastSmartBannerMode != 2) {
                     lastSmartBannerMode = 2
+                    banner.setColorIfChanged(android.graphics.Color.parseColor("#FFFFFF"))
+                    banner.background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 6f * d
+                        setColor(android.graphics.Color.parseColor("#D50000"))
+                    }
                     root.background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = rootRadius
                         setColor(android.graphics.Color.argb(230, 36, 10, 14))
@@ -1424,16 +1430,16 @@ class OverlayService : Service() {
                 if (eta80 > 0) sb.append(" • 80% ~${eta80}m")
                 if (eta100 > 0) sb.append(" • 100% ~${eta100}m")
 
-                banner.visibility = View.VISIBLE
-                banner.text = sb.toString()
-                banner.setTextColor(android.graphics.Color.parseColor("#69F0AE"))
-                banner.background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 6f * d
-                    setColor(android.graphics.Color.argb(65, 0, 230, 118))
-                    setStroke((1f * d).toInt().coerceAtLeast(1), android.graphics.Color.parseColor("#00E676"))
-                }
+                if (banner.visibility != View.VISIBLE) banner.visibility = View.VISIBLE
+                banner.setTextIfChanged(sb.toString())
                 if (lastSmartBannerMode != 1) {
                     lastSmartBannerMode = 1
+                    banner.setColorIfChanged(android.graphics.Color.parseColor("#69F0AE"))
+                    banner.background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 6f * d
+                        setColor(android.graphics.Color.argb(65, 0, 230, 118))
+                        setStroke((1f * d).toInt().coerceAtLeast(1), android.graphics.Color.parseColor("#00E676"))
+                    }
                     root.background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = rootRadius
                         setColor(android.graphics.Color.argb(220, 8, 28, 22))
@@ -1597,45 +1603,63 @@ class OverlayService : Service() {
         }
     }
 
+    private var lastSimDrawKey: Int = Int.MIN_VALUE
+    private var lastWifiDrawKey: Int = Int.MIN_VALUE
+    private var lastBtTintKey: Int = Int.MIN_VALUE
+
     private fun updateSystemStatusUi(status: SystemStatusManager.StatusData) {
         val iconPx = (15 * resources.displayMetrics.density).toInt()
-        tvStatusSim?.text = ""
-        tvStatusSim?.setCompoundDrawables(buildSignalBarsDrawable(status.simLevel, status.isSimActive, iconPx), null, null, null)
+        val simKey = (status.simLevel shl 1) or (if (status.isSimActive) 1 else 0)
+        if (simKey != lastSimDrawKey) {
+            lastSimDrawKey = simKey
+            tvStatusSim.setTextIfChanged("")
+            tvStatusSim?.setCompoundDrawables(buildSignalBarsDrawable(status.simLevel, status.isSimActive, iconPx), null, null, null)
+        }
 
-        tvStatusWifi?.text = ""
-        tvStatusWifi?.setCompoundDrawables(buildWifiArcsDrawable(status.wifiLevel, status.isWifiConnected, iconPx), null, null, null)
-        
-        tvStatusGps?.text = status.gpsText
-        tvStatusGps?.setTextColor(
+        val wifiKey = (status.wifiLevel shl 1) or (if (status.isWifiConnected) 1 else 0)
+        if (wifiKey != lastWifiDrawKey) {
+            lastWifiDrawKey = wifiKey
+            tvStatusWifi.setTextIfChanged("")
+            tvStatusWifi?.setCompoundDrawables(buildWifiArcsDrawable(status.wifiLevel, status.isWifiConnected, iconPx), null, null, null)
+        }
+
+        tvStatusGps.setTextIfChanged(status.gpsText)
+        tvStatusGps.setColorIfChanged(
             if (status.isGpsActive) android.graphics.Color.parseColor("#40C4FF")
             else android.graphics.Color.parseColor("#90A4AE")
         )
 
         val isDashcamActive = bydBridge.isDashcamRecording || status.isCameraActive
-        tvStatusCamera?.text = if (isDashcamActive) "● REC" else "📷 DVR"
-        if (isDashcamActive) {
-            containerStatusCamera?.setBackgroundResource(R.drawable.bg_badge_rec)
-            tvStatusCamera?.setTextColor(android.graphics.Color.parseColor("#FF5252"))
-        } else {
-            if (VehicleOverlayConfig.isStockBarMode(this)) {
-                containerStatusCamera?.background = null
+        if (isDashcamActive != lastDashcamActive) {
+            lastDashcamActive = isDashcamActive
+            tvStatusCamera.setTextIfChanged(if (isDashcamActive) "● REC" else "📷 DVR")
+            if (isDashcamActive) {
+                containerStatusCamera?.setBackgroundResource(R.drawable.bg_badge_rec)
+                tvStatusCamera.setColorIfChanged(android.graphics.Color.parseColor("#FF5252"))
             } else {
-                containerStatusCamera?.setBackgroundResource(R.drawable.bg_badge_dvr)
+                if (VehicleOverlayConfig.isStockBarMode(this)) {
+                    containerStatusCamera?.background = null
+                } else {
+                    containerStatusCamera?.setBackgroundResource(R.drawable.bg_badge_dvr)
+                }
+                tvStatusCamera.setColorIfChanged(android.graphics.Color.parseColor("#90A4AE"))
             }
-            tvStatusCamera?.setTextColor(android.graphics.Color.parseColor("#90A4AE"))
         }
 
         val showBt = VehicleOverlayConfig.isShowBluetooth(this)
         if (showBt) {
-            containerStatusBt?.visibility = View.VISIBLE
+            if (containerStatusBt?.visibility != View.VISIBLE) containerStatusBt?.visibility = View.VISIBLE
             val btTint = when {
                 status.isBluetoothConnected -> android.graphics.Color.parseColor("#ECEFF1")
                 status.btText == "BT ✕" -> android.graphics.Color.parseColor("#546E7A")
                 else -> android.graphics.Color.parseColor("#90A4AE")
             }
-            setStatusIcon(tvStatusBt, R.drawable.ic_status_bt, btTint)
+            if (btTint != lastBtTintKey) {
+                lastBtTintKey = btTint
+                setStatusIcon(tvStatusBt, R.drawable.ic_status_bt, btTint)
+            }
         } else {
-            containerStatusBt?.visibility = View.GONE
+            if (containerStatusBt?.visibility != View.GONE) containerStatusBt?.visibility = View.GONE
         }
     }
 
@@ -1662,6 +1686,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         OverlayAccessibilityService.foregroundListener = null
+        try { sysStatsExecutor.shutdownNow() } catch (_: Throwable) {}
         flushDataUsageIfDirty()
         clearAllPulseAlerts()
         mainHandler.removeCallbacksAndMessages(null)
@@ -1710,36 +1735,40 @@ class OverlayService : Service() {
         val dCpu = bydBridge.daemonCpuPct
         if (dCpu >= 0) return dCpu
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastCpuReadMs < 1500L) return cachedCpuPct
-        lastCpuReadMs = now
-        try {
-            val line = java.io.RandomAccessFile("/proc/stat", "r").use { it.readLine() } ?: return cachedCpuPct
-            val toks = line.trim().split(Regex("\\s+"))
-            if (toks.size >= 5 && toks[0] == "cpu") {
-                val user = toks[1].toLongOrNull() ?: 0L
-                val nice = toks[2].toLongOrNull() ?: 0L
-                val sys = toks[3].toLongOrNull() ?: 0L
-                val idle = toks[4].toLongOrNull() ?: 0L
-                val iowait = if (toks.size > 5) toks[5].toLongOrNull() ?: 0L else 0L
-                val irq = if (toks.size > 6) toks[6].toLongOrNull() ?: 0L else 0L
-                val softirq = if (toks.size > 7) toks[7].toLongOrNull() ?: 0L else 0L
-                val total = user + nice + sys + idle + iowait + irq + softirq
-                val totalIdle = idle + iowait
-                if (lastCpuTotal > 0L && total > lastCpuTotal) {
-                    val dTotal = total - lastCpuTotal
-                    val dIdle = totalIdle - lastCpuIdle
-                    cachedCpuPct = (((dTotal - dIdle) * 100L) / dTotal).toInt().coerceIn(0, 100)
-                }
-                lastCpuTotal = total
-                lastCpuIdle = totalIdle
-            }
-        } catch (_: Throwable) {
-            // Fallback for Android 8+ SELinux blocking /proc/stat: estimate load from CPU0 frequency scaling
+        if (now - lastCpuReadMs >= 1500L) {
+            lastCpuReadMs = now
             try {
-                val cur = java.io.RandomAccessFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r").use { it.readLine() }?.trim()?.toLongOrNull() ?: 0L
-                val max = java.io.RandomAccessFile("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r").use { it.readLine() }?.trim()?.toLongOrNull() ?: 0L
-                if (cur > 0L && max > 0L) {
-                    cachedCpuPct = ((cur * 100L) / max).toInt().coerceIn(1, 100)
+                sysStatsExecutor.execute {
+                    try {
+                        val line = java.io.RandomAccessFile("/proc/stat", "r").use { it.readLine() } ?: return@execute
+                        val toks = line.trim().split(Regex("\\s+"))
+                        if (toks.size >= 5 && toks[0] == "cpu") {
+                            val user = toks[1].toLongOrNull() ?: 0L
+                            val nice = toks[2].toLongOrNull() ?: 0L
+                            val sys = toks[3].toLongOrNull() ?: 0L
+                            val idle = toks[4].toLongOrNull() ?: 0L
+                            val iowait = if (toks.size > 5) toks[5].toLongOrNull() ?: 0L else 0L
+                            val irq = if (toks.size > 6) toks[6].toLongOrNull() ?: 0L else 0L
+                            val softirq = if (toks.size > 7) toks[7].toLongOrNull() ?: 0L else 0L
+                            val total = user + nice + sys + idle + iowait + irq + softirq
+                            val totalIdle = idle + iowait
+                            if (lastCpuTotal > 0L && total > lastCpuTotal) {
+                                val dTotal = total - lastCpuTotal
+                                val dIdle = totalIdle - lastCpuIdle
+                                cachedCpuPct = (((dTotal - dIdle) * 100L) / dTotal).toInt().coerceIn(0, 100)
+                            }
+                            lastCpuTotal = total
+                            lastCpuIdle = totalIdle
+                        }
+                    } catch (_: Throwable) {
+                        try {
+                            val cur = java.io.RandomAccessFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r").use { it.readLine() }?.trim()?.toLongOrNull() ?: 0L
+                            val max = java.io.RandomAccessFile("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "r").use { it.readLine() }?.trim()?.toLongOrNull() ?: 0L
+                            if (cur > 0L && max > 0L) {
+                                cachedCpuPct = ((cur * 100L) / max).toInt().coerceIn(1, 100)
+                            }
+                        } catch (_: Throwable) {}
+                    }
                 }
             } catch (_: Throwable) {}
         }
@@ -1766,42 +1795,47 @@ class OverlayService : Service() {
         }
     }
 
-    private var cachedSocTempC: Int = -1
-    private var lastSocTempReadMs: Long = 0L
-    private var resolvedThermalPath: String? = null
+    @Volatile private var cachedSocTempC: Int = -1
+    @Volatile private var lastSocTempReadMs: Long = 0L
+    @Volatile private var resolvedThermalPath: String? = null
 
     private fun getSocTempC(): Int {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastSocTempReadMs < 5000L && cachedSocTempC > 0) return cachedSocTempC
-        lastSocTempReadMs = now
-        val known = resolvedThermalPath
-        if (known != null) {
+        if (now - lastSocTempReadMs >= 5000L || cachedSocTempC <= 0) {
+            lastSocTempReadMs = now
             try {
-                val raw = java.io.RandomAccessFile(known, "r").use { it.readLine() }?.trim()?.toIntOrNull()
-                if (raw != null) {
-                    val deg = if (raw > 1000) raw / 1000 else raw
-                    if (deg in 10..120) {
-                        cachedSocTempC = deg
-                        return deg
+                sysStatsExecutor.execute {
+                    val known = resolvedThermalPath
+                    if (known != null) {
+                        try {
+                            val raw = java.io.RandomAccessFile(known, "r").use { it.readLine() }?.trim()?.toIntOrNull()
+                            if (raw != null) {
+                                val deg = if (raw > 1000) raw / 1000 else raw
+                                if (deg in 10..120) {
+                                    cachedSocTempC = deg
+                                    return@execute
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            resolvedThermalPath = null
+                        }
                     }
-                }
-            } catch (_: Throwable) {
-                resolvedThermalPath = null
-            }
-        }
-        val paths = arrayOf(
-            "/sys/class/thermal/thermal_zone12/temp",
-            "/sys/class/thermal/thermal_zone15/temp",
-            "/sys/class/thermal/thermal_zone0/temp"
-        )
-        for (p in paths) {
-            try {
-                val raw = java.io.RandomAccessFile(p, "r").use { it.readLine() }?.trim()?.toIntOrNull() ?: continue
-                val deg = if (raw > 1000) raw / 1000 else raw
-                if (deg in 10..120) {
-                    resolvedThermalPath = p
-                    cachedSocTempC = deg
-                    return deg
+                    val paths = arrayOf(
+                        "/sys/class/thermal/thermal_zone12/temp",
+                        "/sys/class/thermal/thermal_zone15/temp",
+                        "/sys/class/thermal/thermal_zone0/temp"
+                    )
+                    for (p in paths) {
+                        try {
+                            val raw = java.io.RandomAccessFile(p, "r").use { it.readLine() }?.trim()?.toIntOrNull() ?: continue
+                            val deg = if (raw > 1000) raw / 1000 else raw
+                            if (deg in 10..120) {
+                                resolvedThermalPath = p
+                                cachedSocTempC = deg
+                                return@execute
+                            }
+                        } catch (_: Throwable) {}
+                    }
                 }
             } catch (_: Throwable) {}
         }
