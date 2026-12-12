@@ -38,7 +38,8 @@ class OverlayAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString()
-        if (!pkg.isNullOrEmpty() && pkg != foregroundPackage) {
+        if (pkg.isNullOrEmpty() || pkg in IGNORED_PACKAGES) return
+        if (pkg != foregroundPackage) {
             foregroundPackage = pkg
             foregroundListener?.invoke(pkg)
         }
@@ -67,6 +68,11 @@ class OverlayAccessibilityService : AccessibilityService() {
         @Volatile
         var foregroundListener: ((String?) -> Unit)? = null
 
+        private val IGNORED_PACKAGES = setOf(
+            "com.android.systemui",
+            "android"
+        )
+
         private val KNOWN_LAUNCHERS = setOf(
             "com.byd.launcher",
             "com.byd.launcher3",
@@ -81,11 +87,16 @@ class OverlayAccessibilityService : AccessibilityService() {
             val svc = instance ?: return false
             return try {
                 val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                val resolved = svc.packageManager.resolveActivity(
+                val pm = svc.packageManager
+                val resolvedPkg = pm.resolveActivity(
                     home,
                     android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
-                )
-                resolved?.activityInfo?.packageName == pkg
+                )?.activityInfo?.packageName
+                if (!resolvedPkg.isNullOrEmpty() && resolvedPkg != "android") {
+                    resolvedPkg == pkg
+                } else {
+                    pm.queryIntentActivities(home, 0).any { it.activityInfo?.packageName == pkg }
+                }
             } catch (_: Throwable) {
                 false
             }

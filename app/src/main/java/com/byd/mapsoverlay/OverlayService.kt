@@ -327,7 +327,9 @@ class OverlayService : Service() {
 
     private fun clampOverlayToScreenBounds() {
         val params = windowParams ?: return
-        if (VehicleOverlayConfig.isStockBarMode(this)) {
+        val isStockBar = VehicleOverlayConfig.isStockBarMode(this)
+        if (isStockBar && !sharedPreferences.contains(KEY_STOCK_OVERLAY_X)) {
+            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             params.x = 0
             params.y = 6
             try {
@@ -358,9 +360,11 @@ class OverlayService : Service() {
             changed = true
         }
         if (changed) {
+            val xKey = if (isStockBar) KEY_STOCK_OVERLAY_X else "overlay_x"
+            val yKey = if (isStockBar) KEY_STOCK_OVERLAY_Y else "overlay_y"
             sharedPreferences.edit()
-                .putInt("overlay_x", params.x)
-                .putInt("overlay_y", params.y)
+                .putInt(xKey, params.x)
+                .putInt(yKey, params.y)
                 .apply()
             try {
                 windowManager?.updateViewLayout(overlayView, params)
@@ -495,11 +499,21 @@ class OverlayService : Service() {
         val hasOverscan = false
         val initialW = WindowManager.LayoutParams.WRAP_CONTENT
         val initialH = if (isStockBar) statusBarHeightPx else WindowManager.LayoutParams.WRAP_CONTENT
-        val savedX = if (isStockBar) 0 else sharedPreferences.getInt("overlay_x", 245)
-        val savedY = if (isStockBar) {
-            if (hasOverscan) -statusBarHeightPx else 6
+        val hasStockCustomPos = isStockBar && sharedPreferences.contains(KEY_STOCK_OVERLAY_X)
+        val savedX = when {
+            hasStockCustomPos -> sharedPreferences.getInt(KEY_STOCK_OVERLAY_X, 0)
+            isStockBar -> 0
+            else -> sharedPreferences.getInt("overlay_x", 245)
+        }
+        val savedY = when {
+            hasStockCustomPos -> sharedPreferences.getInt(KEY_STOCK_OVERLAY_Y, 6)
+            isStockBar -> if (hasOverscan) -statusBarHeightPx else 6
+            else -> sharedPreferences.getInt("overlay_y", 32)
+        }
+        val initialGravity = if (isStockBar && !hasStockCustomPos) {
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
         } else {
-            sharedPreferences.getInt("overlay_y", 32)
+            Gravity.TOP or Gravity.START
         }
 
         windowParams = null
@@ -517,7 +531,7 @@ class OverlayService : Service() {
                 baseFlags,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.START
+                gravity = initialGravity
                 x = savedX
                 y = savedY
             }
@@ -558,7 +572,16 @@ class OverlayService : Service() {
                 val currentParams = windowParams ?: return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        initialX = currentParams.x
+                        if ((currentParams.gravity and Gravity.CENTER_HORIZONTAL) == Gravity.CENTER_HORIZONTAL) {
+                            val loc = IntArray(2)
+                            overlayView?.getLocationOnScreen(loc)
+                            val screenWidth = resources.displayMetrics.widthPixels
+                            val viewWidth = overlayView?.width ?: 300
+                            val maxX = (screenWidth - viewWidth).coerceAtLeast(0)
+                            initialX = loc[0].coerceIn(0, maxX)
+                        } else {
+                            initialX = currentParams.x
+                        }
                         initialY = currentParams.y
                         initialTouchX = event.rawX
                         initialTouchY = event.rawY
@@ -577,6 +600,7 @@ class OverlayService : Service() {
                             val viewWidth = overlayView?.width ?: 300
                             val maxX = (screenWidth - viewWidth).coerceAtLeast(0)
                             val maxY = (screenHeight - (overlayView?.height ?: 60)).coerceAtLeast(0)
+                            currentParams.gravity = Gravity.TOP or Gravity.START
                             currentParams.x = (initialX + dx).coerceIn(0, maxX)
                             currentParams.y = (initialY + dy).coerceIn(0, maxY)
                             try {
@@ -587,9 +611,12 @@ class OverlayService : Service() {
                     }
                     MotionEvent.ACTION_UP -> {
                         if (isDragging) {
+                            val isStock = VehicleOverlayConfig.isStockBarMode(this@OverlayService)
+                            val xKey = if (isStock) KEY_STOCK_OVERLAY_X else "overlay_x"
+                            val yKey = if (isStock) KEY_STOCK_OVERLAY_Y else "overlay_y"
                             sharedPreferences.edit()
-                                .putInt("overlay_x", currentParams.x)
-                                .putInt("overlay_y", currentParams.y)
+                                .putInt(xKey, currentParams.x)
+                                .putInt(yKey, currentParams.y)
                                 .apply()
                         }
                         return true
@@ -631,9 +658,13 @@ class OverlayService : Service() {
     private fun resetPosition() {
         val params = windowParams ?: return
         if (VehicleOverlayConfig.isStockBarMode(this)) {
+            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             params.x = 0
             params.y = 6
-            sharedPreferences.edit().putInt("overlay_x", 0).putInt("overlay_y", 6).apply()
+            sharedPreferences.edit()
+                .remove(KEY_STOCK_OVERLAY_X)
+                .remove(KEY_STOCK_OVERLAY_Y)
+                .apply()
             try {
                 windowManager?.updateViewLayout(overlayView, params)
             } catch (_: Exception) {}
@@ -871,12 +902,19 @@ class OverlayService : Service() {
             overlayView?.background = null
             overlayView?.elevation = 0f
             windowParams?.let { lp ->
+                val hasStockPos = sharedPreferences.contains(KEY_STOCK_OVERLAY_X)
                 lp.width = WindowManager.LayoutParams.WRAP_CONTENT
                 lp.height = statusBarHeightPx
-                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                lp.x = 0
-                lp.y = 6
+                lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                if (hasStockPos) {
+                    lp.gravity = Gravity.TOP or Gravity.START
+                    lp.x = sharedPreferences.getInt(KEY_STOCK_OVERLAY_X, 0)
+                    lp.y = sharedPreferences.getInt(KEY_STOCK_OVERLAY_Y, 6)
+                } else {
+                    lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    lp.x = 0
+                    lp.y = 6
+                }
                 try {
                     windowManager?.updateViewLayout(overlayView, lp)
                 } catch (_: Throwable) {}
@@ -1623,6 +1661,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        OverlayAccessibilityService.foregroundListener = null
         flushDataUsageIfDirty()
         clearAllPulseAlerts()
         mainHandler.removeCallbacksAndMessages(null)
@@ -1860,6 +1899,8 @@ class OverlayService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 2026
+        private const val KEY_STOCK_OVERLAY_X = "stock_overlay_x"
+        private const val KEY_STOCK_OVERLAY_Y = "stock_overlay_y"
         private const val RECONCILE_MS = 3_000L
         private const val TURN_YELLOW_COLOR = 0xFFFFC107.toInt()
         private const val TURN_DIM_COLOR = 0x26FFFFFF
