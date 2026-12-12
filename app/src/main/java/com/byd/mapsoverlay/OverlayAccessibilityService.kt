@@ -38,7 +38,8 @@ class OverlayAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString()
-        if (!pkg.isNullOrEmpty() && pkg != foregroundPackage) {
+        if (pkg.isNullOrEmpty() || pkg in IGNORED_PACKAGES || pkg == packageName) return
+        if (pkg != foregroundPackage) {
             foregroundPackage = pkg
             foregroundListener?.invoke(pkg)
         }
@@ -66,6 +67,11 @@ class OverlayAccessibilityService : AccessibilityService() {
         /** Called on the accessibility thread whenever the foreground package changes. */
         @Volatile
         var foregroundListener: ((String?) -> Unit)? = null
+
+        private val IGNORED_PACKAGES = setOf(
+            "com.android.systemui",
+            "android"
+        )
 
         private val KNOWN_LAUNCHERS = setOf(
             "com.byd.launcher",
