@@ -1,11 +1,12 @@
 # NOTES — v2.0.2-beta (handoff)
 
-## สถานะล่าสุด (2026-12-12)
-- **Branch:** `v2-vehicle-overlay` (tracking `origin/v2-vehicle-overlay`)
-- **Version:** `versionCode 19` / `versionName 2.0.2-beta` (channel: beta)
-- **งานนี้:** งานใหญ่ (release) — พยายามเรียก `start_new_chat` แล้วแต่ระบบไม่อนุญาต จึงทำต่อในเธรดนี้ตามคำสั่งผู้ใช้
+## สถานะล่าสุด (2026-12-12) — RELEASED
+- **Branch:** `v2-vehicle-overlay` (commit `f40dc8b`) และ `beta` (merge `77debae`) push ขึ้น origin แล้ว
+- **Version:** `versionCode 19` / `versionName 2.0.2-beta` (channel: beta) — ปล่อยขึ้น OTA แล้ว
+- **ตรวจสอบ:** `assembleDebug` ผ่าน, APK versionCode 19, เซ็นด้วย beta-debug.keystore (SHA-256 `6820f423…a8372`), raw.githubusercontent beta ตอบ versionCode 19 + APK 7,232,884 bytes
+- **งานนี้:** งานใหญ่ (release) — `start_new_chat` ยังไม่ได้รับสิทธิ์ ต้องทำต่อในเธรดเดิมจนกว่าจะเปิดสิทธิ์
 
-## สิ่งที่ทำแล้ว (อยู่ใน working tree, ยังไม่ commit)
+## สิ่งที่ทำแล้ว (commit แล้วใน `f40dc8b`)
 1. `OverlayService.kt` — overlay แสดงเฉพาะหน้า HOME:
    - เพิ่ม `applyHomeVisibility()` (ซ่อนเมื่อ foreground ไม่ใช่ launcher/HOME; fail-open ถ้า accessibility ยังไม่พร้อม)
    - ผูก `OverlayAccessibilityService.foregroundListener` แล้วเรียก `applyHomeVisibility()` ตอนสร้าง/คืนชีพ overlay
@@ -18,7 +19,10 @@
 4. `version.json` — bump เป็น 2.0.2-beta + changelog TH/EN ใหม่
 5. `BYD-Maps-Battery-Overlay-Beta.apk` (root) — APK ที่ build ไว้ก่อนหน้า (ต้อง build ใหม่เพื่อยืนยัน)
 
-## สิ่งที่เหลือ (ลำดับที่ต้องทำ)
+## สิ่งที่เหลือ
+- ไม่มีงานค้างของ v2.0.2-beta งานโค้ดและ release ปิดแล้ว
+
+## ขั้นตอนที่ทำแล้ว (ทำซ้ำได้เมื่อจะปล่อยรุ่นถัดไป)
 1. Build ใหม่: `./gradlew assembleDebug` (task จริง; `copyApkToRoot` จะคัดลอกไป root เป็น Beta APK อัตโนมัติ)
 2. ตรวจ APK: versionCode/Name = 19/2.0.2-beta, เซ็นด้วย `beta-debug.keystore`, มีฟีเจอร์ HOME-only + stock bar draggable จริง
 3. Commit บน `v2-vehicle-overlay` (chore(release): publish v2.0.2-beta ...)
