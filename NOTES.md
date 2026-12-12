@@ -1,39 +1,27 @@
-# NOTES — v2.0.2-beta (handoff)
+# NOTES — v2.0.3-beta (handoff)
 
-## สถานะล่าสุด (2026-12-12)
-- **Branch:** `v2-vehicle-overlay` (tracking `origin/v2-vehicle-overlay`)
-- **Version:** `versionCode 19` / `versionName 2.0.2-beta` (channel: beta)
-- **งานนี้:** งานใหญ่ (release) — พยายามเรียก `start_new_chat` แล้วแต่ระบบไม่อนุญาต จึงทำต่อในเธรดนี้ตามคำสั่งผู้ใช้
+## สถานะล่าสุด (2026-12-12) — RELEASED
+- **Branch:** `v2-vehicle-overlay` และ `beta` (merge ปกติ ไม่ force)
+- **Version:** `versionCode 20` / `versionName 2.0.3-beta` (channel: beta)
+- **ตรวจสอบ:** `testDebugUnitTest` + `assembleDebug` ผ่าน, เซ็นด้วย `beta-debug.keystore` (SHA-256 `6820f423…a8372`)
 
-## สิ่งที่ทำแล้ว (อยู่ใน working tree, ยังไม่ commit)
-1. `OverlayService.kt` — overlay แสดงเฉพาะหน้า HOME:
-   - เพิ่ม `applyHomeVisibility()` (ซ่อนเมื่อ foreground ไม่ใช่ launcher/HOME; fail-open ถ้า accessibility ยังไม่พร้อม)
-   - ผูก `OverlayAccessibilityService.foregroundListener` แล้วเรียก `applyHomeVisibility()` ตอนสร้าง/คืนชีพ overlay
-   - ลบ `FLAG_NOT_TOUCHABLE` ออกจาก stock bar เพื่อให้ลากย้ายได้
-   - อนุญาต drag เมื่อโหมด stock bar (`!dormant` แทนการบล็อก stock bar)
-2. `OverlayAccessibilityService.kt` — ติดตาม foreground package:
-   - subscribe `TYPE_WINDOW_STATE_CHANGED` แล้วอัปเดต `foregroundPackage` + เรียก listener
-   - helper `isHomePackage()` (เทียบกับ launcher ที่ resolve ได้ + known launchers)
-3. `app/build.gradle` — bump `versionCode 19` / `versionName 2.0.2-beta`
-4. `version.json` — bump เป็น 2.0.2-beta + changelog TH/EN ใหม่
-5. `BYD-Maps-Battery-Overlay-Beta.apk` (root) — APK ที่ build ไว้ก่อนหน้า (ต้อง build ใหม่เพื่อยืนยัน)
+## สิ่งที่แก้ไขใน v2.0.3-beta
+1. `OverlayService.kt`:
+   - แก้ `applyUserFieldPreferences()` ไม่ให้ใส่ `FLAG_NOT_TOUCHABLE` กลับเข้าไปในโหมด stock bar
+   - แยกคีย์พิกัด `stock_overlay_x` / `stock_overlay_y` ออกจากการ์ดลอย, แปลงพิกัดจาก `CENTER_HORIZONTAL` เป็น `START` ตอนเริ่มลากเพื่อไม่ให้แถบกระโดด, แก้ `clampOverlayToScreenBounds()` และ `resetPosition()`
+   - ล้าง `OverlayAccessibilityService.foregroundListener = null` ใน `onDestroy()`
+2. `OverlayAccessibilityService.kt`:
+   - ข้าม `com.android.systemui`, `android` และ package ของแอปเองใน `onAccessibilityEvent()` เพื่อไม่ให้ overlay ซ่อนเองขณะอยู่หน้า HOME
+3. `app/build.gradle` & `version.json`:
+   - bump เป็น `versionCode 20` / `versionName 2.0.3-beta`
 
-## สิ่งที่เหลือ (ลำดับที่ต้องทำ)
-1. Build ใหม่: `./gradlew assembleDebug` (task จริง; `copyApkToRoot` จะคัดลอกไป root เป็น Beta APK อัตโนมัติ)
-2. ตรวจ APK: versionCode/Name = 19/2.0.2-beta, เซ็นด้วย `beta-debug.keystore`, มีฟีเจอร์ HOME-only + stock bar draggable จริง
-3. Commit บน `v2-vehicle-overlay` (chore(release): publish v2.0.2-beta ...)
-4. Merge `v2-vehicle-overlay` -> `beta` (merge ปกติ ไม่ force), copy APK + version.json ลง beta แล้ว commit `[skip ci]`, push ทั้งสอง branch
-
-## วิธี build / ปล่อย
+## วิธี build บน macOS (ปฏิทิน พ.ศ.)
 ```bash
+export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
 cd "/Volumes/WD BLUE 2 T/Projects/byd-maps-battery-overlay"
-./gradlew assembleDebug          # สร้าง debug APK (signed ด้วย beta-debug.keystore) + copy ไป root อัตโนมัติ
-# ตรวจ APK
-ls -lh BYD-Maps-Battery-Overlay-Beta.apk
-# ตรวจ version ใน manifest (ถ้ามี aapt2/apkanalyzer ในเครื่อง)
-# ปล่อย: commit บน v2-vehicle-overlay -> merge เข้า beta -> push origin v2-vehicle-overlay beta
+./gradlew testDebugUnitTest assembleDebug --offline --no-daemon -Duser.language=en -Duser.region=US
 ```
 
 ## ข้อจำกัด/หมายเหตุ
-- ห้าม force push, ห้ามแตะ main/alpha, ห้ามเปลี่ยน versionCode
-- ถ้า build ไม่ผ่านหรือ APK ไม่ตรง spec: หยุดและรายงาน ไม่ push
+- ห้าม force push, ห้ามแตะ main/alpha
+- หาก Java ใช้ locale พ.ศ. (ปี 2569) `mergeDebugJavaResource` จะติด `MsDosDateTimeUtils.packDate` ให้ใส่ `-Duser.language=en -Duser.region=US`
