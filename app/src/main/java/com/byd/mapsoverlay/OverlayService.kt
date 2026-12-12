@@ -266,8 +266,8 @@ class OverlayService : Service() {
             try {
                 if (overlayNeedsRecreate()) {
                     ensureOverlayAttachedAndVisible()
-                } else if (overlayView?.visibility != View.VISIBLE) {
-                    overlayView?.visibility = View.VISIBLE
+                } else {
+                    applyHomeVisibility()
                 }
                 if (OverlayAccessibilityService.instance == null) {
                     AutoPermissionHelper.recoverStuckAccessibilityBinding(this@OverlayService)
@@ -294,7 +294,7 @@ class OverlayService : Service() {
             lastDashcamActive = null
             createOverlayView()
         } else {
-            overlayView?.visibility = View.VISIBLE
+            applyHomeVisibility()
             clampOverlayToScreenBounds()
             windowParams?.let { lp ->
                 try {
@@ -507,8 +507,7 @@ class OverlayService : Service() {
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            (if (isStockBar) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
         for (layoutType in candidateTypes) {
             val params = WindowManager.LayoutParams(
@@ -540,7 +539,13 @@ class OverlayService : Service() {
             return
         }
 
-        // Allow dragging from anywhere on the floating pill (only in floating mode)
+        // Show the overlay only while the launcher (HOME) is in front.
+        OverlayAccessibilityService.foregroundListener = { pkg ->
+            mainHandler.post { applyHomeVisibility(pkg) }
+        }
+        applyHomeVisibility()
+
+        // Allow dragging from anywhere on the pill or stock bar.
         v.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
             private var initialY = 0
@@ -549,7 +554,7 @@ class OverlayService : Service() {
             private var isDragging = false
 
             override fun onTouch(view: View?, event: MotionEvent): Boolean {
-                if (VehicleOverlayConfig.isStockBarMode(this@OverlayService)) return false
+                if (dormant) return false
                 val currentParams = windowParams ?: return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
@@ -611,6 +616,16 @@ class OverlayService : Service() {
                 } catch (_: Throwable) {}
             }
         }
+    }
+
+    /** HOME-only display: hide on other apps, fail open when accessibility is unavailable. */
+    private fun applyHomeVisibility(pkg: String? = OverlayAccessibilityService.foregroundPackage) {
+        val v = overlayView ?: return
+        if (dormant) return
+        val accReady = OverlayAccessibilityService.instance != null
+        val show = !accReady || pkg == null || OverlayAccessibilityService.isHomePackage(pkg)
+        val target = if (show) View.VISIBLE else View.GONE
+        if (v.visibility != target) v.visibility = target
     }
 
     private fun resetPosition() {

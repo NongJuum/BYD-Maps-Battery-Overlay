@@ -1,9 +1,9 @@
 {
-  "versionCode": 18,
-  "versionName": "2.0.1-beta",
+  "versionCode": 19,
+  "versionName": "2.0.2-beta",
   "channel": "beta",
   "edition": "Beta",
   "apkUrl": "https://raw.githubusercontent.com/NongJuum/BYD-Maps-Battery-Overlay/beta/BYD-Maps-Battery-Overlay-Beta.apk",
-  "changelogTh": "v2.0.0-beta: แถบข้อมูลรถยนต์ HUD V2 (จัดลำดับฟิลด์, โหมดชาร์จ/เรดาร์/TPMS/HV ΔT) พร้อมแก้ไขบั๊กความเสถียร, รีโหลด daemon, แสดงผลอุณหภูมิ <=0°C และการบันทึกการตั้งค่า",
-  "changelogEn": "v2.0.0-beta: V2 Vehicle HUD overlay (custom field order, charging/radar/TPMS/HV delta-T modes) with stability and bug fixes for daemon reload, <=0°C telemetry, and settings persistence."
+  "changelogTh": "v2.0.2-beta: overlay แสดงเฉพาะหน้า HOME, แถบ stock bar ลากย้ายตำแหน่งได้",
+  "changelogEn": "v2.0.2-beta: overlay visible on HOME only, stock bar can be dragged."
 }
