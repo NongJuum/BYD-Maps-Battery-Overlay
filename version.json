@@ -1,9 +1,9 @@
 {
-  "versionCode": 20,
-  "versionName": "2.0.3-beta",
+  "versionCode": 21,
+  "versionName": "2.0.4-beta",
   "channel": "beta",
   "edition": "Beta",
   "apkUrl": "https://raw.githubusercontent.com/NongJuum/BYD-Maps-Battery-Overlay/beta/BYD-Maps-Battery-Overlay-Beta.apk",
-  "changelogTh": "v2.0.3-beta: แก้แถบ stock bar ให้ลากย้ายและจำตำแหน่งได้จริง, ป้องกัน overlay หายจากหน้าต่าง SystemUI และล้าง listener ใน onDestroy",
-  "changelogEn": "v2.0.3-beta: Fix stock bar dragging & saved position, ignore SystemUI window events on HOME, and clear accessibility listener in onDestroy."
+  "changelogTh": "v2.0.4-beta: แก้ไขตาม Deep Audit — ป้องกัน fail-open ตอนเปิดรถ, ย้ายการอ่าน CPU/SoC ออกจาก Main Thread, ใส่ @Volatile ครบทุกฟิลด์ telemetry, ลดการสร้าง Drawable ซ้ำ และกัน Stock Bar ล้นขอบจอ",
+  "changelogEn": "v2.0.4-beta: Deep Audit fixes — seed foreground package on accessibility connect, move CPU/SoC file I/O off main thread, mark all cross-thread telemetry fields @Volatile, cache status/banner drawables, and guard dragged stock bar bounds."
 }

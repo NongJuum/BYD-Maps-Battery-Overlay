@@ -1392,12 +1392,13 @@ public final class BydTelemetryDaemon {
             return t;
         });
         log("HTTP telemetry endpoint listening on 127.0.0.1:" + PORT);
-        while (true) {
+        while (!server.isClosed()) {
             try {
                 final Socket client = server.accept();
                 httpPool.execute(() -> handleClient(client));
             } catch (java.net.SocketTimeoutException ignored) {
             } catch (Throwable t) {
+                if (server.isClosed()) break;
                 log("HTTP accept error: " + t);
             }
         }

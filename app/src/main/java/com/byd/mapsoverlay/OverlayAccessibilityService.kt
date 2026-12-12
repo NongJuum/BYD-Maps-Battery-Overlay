@@ -23,6 +23,13 @@ class OverlayAccessibilityService : AccessibilityService() {
             }
         } catch (_: Throwable) {}
         try {
+            val activePkg = rootInActiveWindow?.packageName?.toString()
+            if (!activePkg.isNullOrEmpty() && activePkg !in IGNORED_PACKAGES) {
+                foregroundPackage = activePkg
+                foregroundListener?.invoke(activePkg)
+            }
+        } catch (_: Throwable) {}
+        try {
             AutoPermissionHelper.ensurePermissionsDirectNoAdb(this)
             AutoPermissionHelper.ensureTelemetryDaemon(this)
             val intent = Intent(this, OverlayService::class.java).apply {
