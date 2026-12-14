@@ -1,9 +1,9 @@
 {
-  "versionCode": 21,
-  "versionName": "2.0.4-beta",
+  "versionCode": 22,
+  "versionName": "2.1.0-beta",
   "channel": "beta",
   "edition": "Beta",
   "apkUrl": "https://raw.githubusercontent.com/NongJuum/BYD-Maps-Battery-Overlay/beta/BYD-Maps-Battery-Overlay-Beta.apk",
-  "changelogTh": "v2.0.4-beta: แก้ไขตาม Deep Audit — ป้องกัน fail-open ตอนเปิดรถ, ย้ายการอ่าน CPU/SoC ออกจาก Main Thread, ใส่ @Volatile ครบทุกฟิลด์ telemetry, ลดการสร้าง Drawable ซ้ำ และกัน Stock Bar ล้นขอบจอ",
-  "changelogEn": "v2.0.4-beta: Deep Audit fixes — seed foreground package on accessibility connect, move CPU/SoC file I/O off main thread, mark all cross-thread telemetry fields @Volatile, cache status/banner drawables, and guard dragged stock bar bounds."
+  "changelogTh": "v2.1.0-beta: แสดงแถบทั้งหน้า HOME และตอนเข้าเกียร์ถอย (R) พร้อม Radar Alert, เพิ่ม 3 Preset แบบ 1-Tap (Clean OEM / Daily EV / BMS Pro) และตัดปุ่มบันทึกซ้ำซ้อน, เพิ่มสวิตช์ล็อกตำแหน่งแถบ, เพิ่มตัวเลือกรุ่นรถ BYD, ตัวอัปเดตแอปอัตโนมัติ (OTA) ในแอป และปรับ Live Preview ให้ใช้ค่าจริงจากรถ + โปร่งแสงตรงจริง",
+  "changelogEn": "v2.1.0-beta: Keep Stock Bar visible on HOME and Reverse (R) gear, add 3 one-tap presets (Clean OEM / Daily EV / BMS Pro) and hide redundant Save button, add Lock Position toggle + Stock Bar reset Toast fix, add BYD Vehicle Model Picker, In-App OTA Updater, and real telemetry values + opacity in Live Preview."
 }

@@ -1,19 +1,19 @@
-# NOTES — v2.0.3-beta (handoff)
+# NOTES — v2.1.0-beta (handoff)
 
 ## สถานะล่าสุด (2026-12-12) — RELEASED
-- **Branch:** `v2-vehicle-overlay` และ `beta` (merge ปกติ ไม่ force)
-- **Version:** `versionCode 20` / `versionName 2.0.3-beta` (channel: beta)
+- **Branch:** `v2-vehicle-overlay`, `beta`, และ `main` (sync ครบ 3 branch, merge ปกติ ไม่ force)
+- **Version:** `versionCode 22` / `versionName 2.1.0-beta` (channel: beta)
 - **ตรวจสอบ:** `testDebugUnitTest` + `assembleDebug` ผ่าน, เซ็นด้วย `beta-debug.keystore` (SHA-256 `6820f423…a8372`)
 
-## สิ่งที่แก้ไขใน v2.0.3-beta
-1. `OverlayService.kt`:
-   - แก้ `applyUserFieldPreferences()` ไม่ให้ใส่ `FLAG_NOT_TOUCHABLE` กลับเข้าไปในโหมด stock bar
-   - แยกคีย์พิกัด `stock_overlay_x` / `stock_overlay_y` ออกจากการ์ดลอย, แปลงพิกัดจาก `CENTER_HORIZONTAL` เป็น `START` ตอนเริ่มลากเพื่อไม่ให้แถบกระโดด, แก้ `clampOverlayToScreenBounds()` และ `resetPosition()`
-   - ล้าง `OverlayAccessibilityService.foregroundListener = null` ใน `onDestroy()`
-2. `OverlayAccessibilityService.kt`:
-   - ข้าม `com.android.systemui`, `android` และ package ของแอปเองใน `onAccessibilityEvent()` เพื่อไม่ให้ overlay ซ่อนเองขณะอยู่หน้า HOME
-3. `app/build.gradle` & `version.json`:
-   - bump เป็น `versionCode 20` / `versionName 2.0.3-beta`
+## สิ่งที่แก้ไขใน v2.1.0-beta
+1. **แสดงผลทั้งหน้า HOME และตอนถอยหลัง (Reverse Gear `R`):**
+   - `OverlayService.kt`: อัปเดต `applyHomeVisibility()` ให้แสดง Stock Bar / Overlay ตลอดเวลาที่อยู่หน้า Launcher HOME **หรือ** ขณะเข้าเกียร์ `R` และเรียกอัปเดตทันทีเมื่อเกียร์เปลี่ยน เพื่อให้ Radar Alert + telemetry ยังเห็นชัดแม้กล้อง 360° (`com.byd.avc`) ขึ้นมาเต็มจอ
+2. **3 One-Tap Presets + ตัดปุ่มบันทึกซ้ำซ้อน:**
+   - `VehicleOverlayConfig.kt` & `MainActivity.kt`: เพิ่มปุ่มชุดแสดงผลด่วน 3 แบบ (*Clean OEM*, *Daily EV*, *BMS Pro*) ด้านบนแท็บเลือกข้อมูล และซ่อนปุ่ม `"บันทึกการตั้งค่า"` (`btnSaveConfig`) เนื่องจากทุกสวิตช์/สไลเดอร์บันทึกอัตโนมัติทันที
+3. **สวิตช์ล็อกตำแหน่งแถบ + แก้ข้อความรีเซ็ต Stock Bar:**
+   - `VehicleOverlayConfig.kt`, `OverlayService.kt`, `MainActivity.kt`: เพิ่ม `KEY_POSITION_LOCKED` (`🔒 ล็อกตำแหน่งแถบ`) เพื่อป้องกันเผลอลากแถบขณะขับ และแก้ Toast ปุ่มรีเซ็ตตำแหน่งให้แสดงข้อความตรงโหมด Stock Bar (ด้านบนกึ่งกลาง) vs การ์ดลอย (กลางจอ)
+4. **เปิดหน้า GitHub Releases + ตัวเลือกรุ่นรถ BYD + ปรับ Live Preview:**
+   - `MainActivity.kt`: เพิ่มตัวเลือกรุ่นรถ BYD (`VehicleProfileManager`) แตะได้ทั้งจากป้ายรุ่นรถด้านบนและในแท็บระบบ, เพิ่มปุ่มเปิดหน้า GitHub Releases ในเบราว์เซอร์เพื่อโหลดเวอร์ชันล่าสุด และแก้ `updateLivePreviewBar()` ให้แสดงค่าจริงจาก `bydBridge` พร้อมความโปร่งแสงตาม `seekOpacity`
 
 ## วิธี build บน macOS (ปฏิทิน พ.ศ.)
 ```bash
@@ -23,5 +23,5 @@ cd "/Volumes/WD BLUE 2 T/Projects/byd-maps-battery-overlay"
 ```
 
 ## ข้อจำกัด/หมายเหตุ
-- ห้าม force push, ห้ามแตะ main/alpha
-- หาก Java ใช้ locale พ.ศ. (ปี 2569) `mergeDebugJavaResource` จะติด `MsDosDateTimeUtils.packDate` ให้ใส่ `-Duser.language=en -Duser.region=US`
+- ห้าม force push, ห้ามแตะ `alpha`
+- คง signing key `beta-debug.keystore` เดิมไว้เพื่ออัปเดตทับได้โดยไม่ต้องลบแอป
