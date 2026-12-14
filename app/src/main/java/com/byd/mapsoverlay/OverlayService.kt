@@ -571,7 +571,7 @@ class OverlayService : Service() {
             private var isDragging = false
 
             override fun onTouch(view: View?, event: MotionEvent): Boolean {
-                if (dormant) return false
+                if (dormant || VehicleOverlayConfig.isPositionLocked(this@OverlayService)) return false
                 val currentParams = windowParams ?: return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
@@ -650,12 +650,13 @@ class OverlayService : Service() {
         }
     }
 
-    /** HOME-only display: hide on other apps, fail open when accessibility is unavailable. */
+    /** HOME + Reverse (R) display: show on Launcher HOME Activity or while reversing, fail open when accessibility is unavailable. */
     private fun applyHomeVisibility(pkg: String? = OverlayAccessibilityService.foregroundPackage) {
         val v = overlayView ?: return
         if (dormant) return
         val accReady = OverlayAccessibilityService.instance != null
-        val show = !accReady || pkg == null || OverlayAccessibilityService.isHomePackage(pkg)
+        val isReversing = ::bydBridge.isInitialized && bydBridge.currentGear.equals("R", ignoreCase = true)
+        val show = !accReady || pkg == null || OverlayAccessibilityService.isOnLauncherHome(pkg) || isReversing
         val target = if (show) View.VISIBLE else View.GONE
         if (v.visibility != target) v.visibility = target
     }
@@ -1285,6 +1286,7 @@ class OverlayService : Service() {
         val gearStr = bydBridge.currentGear
         if (gearStr != lastGearStr) {
             lastGearStr = gearStr
+            applyHomeVisibility()
             tvGear?.text = gearStr
             val gearColor = when (gearStr.uppercase()) {
                 "P" -> android.graphics.Color.parseColor("#40C4FF")

@@ -12,6 +12,11 @@ import android.provider.Settings
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import android.text.InputType
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import com.google.android.material.button.MaterialButton
@@ -103,6 +108,11 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var btnResetPos: MaterialButton
     private lateinit var btnSaveConfig: MaterialButton
+    private var switchLockPosition: SwitchCompat? = null
+    private var btnCheckOta: MaterialButton? = null
+    private val smartSwitchRefresher = mutableListOf<() -> Unit>()
+    private var isUpdatingUi = false
+    private var isOtaChecking = false
 
     private lateinit var bydBridge: BydVehicleBridge
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -182,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         tvCabinTemp = findViewById(R.id.tv_dash_cabin_temp)
         tv12v = findViewById(R.id.tv_dash_12v)
         tvVehicleModelBadge = findViewById(R.id.tv_vehicle_model_badge)
+        tvVehicleModelBadge.setOnClickListener { showVehicleModelPickerDialog() }
 
         switchSoc = findViewById(R.id.switch_show_soc)
         switchKwh = findViewById(R.id.switch_show_remain_kwh)
@@ -243,9 +254,13 @@ class MainActivity : AppCompatActivity() {
 
         btnResetPos = findViewById(R.id.btn_reset_pos)
         btnSaveConfig = findViewById(R.id.btn_save_config)
-        findViewById<android.view.View>(R.id.btn_field_order)?.setOnClickListener {
+        btnSaveConfig.visibility = View.GONE
+        findViewById<View>(R.id.btn_field_order)?.setOnClickListener {
             showFieldOrderDialog()
         }
+        setupQuickPresetsBar()
+        setupLockPositionSwitch()
+        setupSystemToolsSection()
         setupTabsAndLivePreview()
     }
 
@@ -334,6 +349,8 @@ class MainActivity : AppCompatActivity() {
                 setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor("#33FFFFFF"))
             }
         }
+        val opacityPct = VehicleOverlayConfig.getOpacity(this).coerceIn(0, 100)
+        pill.background?.mutate()?.alpha = (opacityPct * 255 / 100).coerceIn(0, 255)
 
         val scale = (VehicleOverlayConfig.getScale(this) / 100f).coerceIn(0.7f, 1.8f)
         val labelSp = (10.0f * scale).coerceIn(8.5f, 15f)
@@ -475,8 +492,9 @@ class MainActivity : AppCompatActivity() {
                     addText(String.format("%.1f kW", kw), valueSp, pCol)
                 }
                 "soh" -> {
+                    val sohText = if (hasBridge && bydBridge.sohPercent in 1..100) "${bydBridge.sohPercent}%" else "99%"
                     addText("SOH", labelSp, labelColor, 4f)
-                    addText("99%", valueSp, textColor)
+                    addText(sohText, valueSp, textColor)
                 }
                 "12v" -> {
                     val v12 = if (hasBridge && bydBridge.aux12vVoltage > 0) bydBridge.aux12vVoltage else 13.8
@@ -484,7 +502,7 @@ class MainActivity : AppCompatActivity() {
                     val isLow = (dip > 0.0 && dip < 9.5) || (v12 in 1.0..9.0)
                     pill.addView(MiniStatusDotView(this).apply {
                         setHealthy(!isLow)
-                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                        layoutParams = LinearLayout.LayoutParams(
                             (7f * density * scale).toInt(),
                             (7f * density * scale).toInt()
                         ).apply { marginEnd = (4f * density).toInt() }
@@ -494,19 +512,25 @@ class MainActivity : AppCompatActivity() {
                     addText(str, valueSp, if (isLow) Color.parseColor("#FF5252") else textColor)
                 }
                 "out_temp" -> {
+                    val outText = if (hasBridge && (bydBridge.isDaemonConnected || bydBridge.outsideTemperatureC != 0)) "${bydBridge.outsideTemperatureC}°C" else "29°C"
                     addText("OUT", labelSp, labelColor, 4f)
-                    addText("29°C", valueSp, textColor)
+                    addText(outText, valueSp, textColor)
                 }
                 "tpms" -> {
+                    val tpmsUnit = VehicleOverlayConfig.getTpmsUnit(this)
+                    val hasTpms = hasBridge && (bydBridge.tpmsFlKpa > 0 || bydBridge.tpmsFrKpa > 0 || bydBridge.tpmsRlKpa > 0 || bydBridge.tpmsRrKpa > 0)
+                    val tpmsText = if (hasTpms) bydBridge.getFormattedTpms(tpmsUnit) else "↖36 ↗36 | ↙36 ↘36"
                     addText("TPMS", labelSp, labelColor, 4f)
-                    addText("↖36 ↗36 | ↙36 ↘36", valueSp, textColor)
+                    addText(tpmsText, valueSp, textColor)
                 }
                 "odo" -> {
+                    val odoText = if (hasBridge && bydBridge.totalMileageKm > 0) String.format("%.0f km", bydBridge.totalMileageKm) else "39647 km"
                     addText("ODO", labelSp, labelColor, 4f)
-                    addText("39647 km", valueSp, textColor)
+                    addText(odoText, valueSp, textColor)
                 }
                 "speed" -> {
-                    addText("0 km/h", valueSp, textColor)
+                    val spdText = if (hasBridge && bydBridge.isDaemonConnected) "${bydBridge.vehicleSpeedKmH} km/h" else "0 km/h"
+                    addText(spdText, valueSp, textColor)
                 }
                 "gear" -> {
                     val gStr = if (hasBridge && bydBridge.currentGear != "--") bydBridge.currentGear else "D"
@@ -533,8 +557,9 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
                 "accel" -> {
+                    val accText = if (hasBridge && bydBridge.accelPct in 0..100) "${bydBridge.accelPct}%" else "25%"
                     addText("ACC", labelSp, labelColor, 4f)
-                    addText("25%", valueSp, textColor)
+                    addText(accText, valueSp, textColor)
                 }
             }
         }
@@ -640,6 +665,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadPreferences() {
+        isUpdatingUi = true
+        try {
         switchSoc.isChecked = VehicleOverlayConfig.isShowSoc(this)
         switchKwh.isChecked = VehicleOverlayConfig.isShowRemainKwh(this)
         switchRealRange.isChecked = VehicleOverlayConfig.isShowRealRange(this)
@@ -663,6 +690,8 @@ class MainActivity : AppCompatActivity() {
         switchGps.isChecked = VehicleOverlayConfig.isShowGps(this)
         switchCameraDvr.isChecked = VehicleOverlayConfig.isShowCameraDvr(this)
         switchBluetooth.isChecked = VehicleOverlayConfig.isShowBluetooth(this)
+        smartSwitchRefresher.forEach { it() }
+        switchLockPosition?.isChecked = VehicleOverlayConfig.isPositionLocked(this)
 
         if (VehicleOverlayConfig.isStockBarMode(this)) {
             rbModeStockBar.isChecked = true
@@ -716,6 +745,10 @@ class MainActivity : AppCompatActivity() {
         val isRunning = prefs.getBoolean("service_running", true)
         switchMaster.isChecked = isRunning
         updateMasterStatusUi(isRunning)
+        refreshVehicleBadgeLabel()
+        } finally {
+            isUpdatingUi = false
+        }
         updateLivePreviewBar()
     }
 
@@ -733,6 +766,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         switchMaster.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingUi) return@setOnCheckedChangeListener
             updateMasterStatusUi(isChecked)
             if (isChecked) {
                 if (checkOverlayPermission()) {
@@ -785,6 +819,7 @@ class MainActivity : AppCompatActivity() {
         )
         for (sw in allFieldSwitches) {
             sw.setOnCheckedChangeListener { _, _ ->
+                if (isUpdatingUi) return@setOnCheckedChangeListener
                 saveFieldPreferences()
                 notifyOverlayServiceConfigChanged()
             }
@@ -874,12 +909,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnResetPos.setOnClickListener {
-            val dm = resources.displayMetrics
-            val centerX = (dm.widthPixels / 2) - 200
-            val centerY = (dm.heightPixels / 2) - 30
             val prefs = getSharedPreferences("byd_overlay_prefs", Context.MODE_PRIVATE)
-            prefs.edit().putInt("overlay_x", centerX).putInt("overlay_y", centerY).apply()
-            Toast.makeText(this, "🎯 รีเซ็ตตำแหน่ง Overlay มาไว้ตรงกลางจอแล้ว", Toast.LENGTH_SHORT).show()
+            if (VehicleOverlayConfig.isStockBarMode(this)) {
+                prefs.edit().remove("stock_overlay_x").remove("stock_overlay_y").apply()
+                Toast.makeText(this, "🎯 รีเซ็ตแถบ Stock Bar กลับด้านบนกึ่งกลางแล้ว", Toast.LENGTH_SHORT).show()
+            } else {
+                val dm = resources.displayMetrics
+                val centerX = (dm.widthPixels / 2) - 200
+                val centerY = (dm.heightPixels / 2) - 30
+                prefs.edit().putInt("overlay_x", centerX).putInt("overlay_y", centerY).apply()
+                Toast.makeText(this, "🎯 รีเซ็ตตำแหน่งการ์ดลอยมาไว้ตรงกลางจอแล้ว", Toast.LENGTH_SHORT).show()
+            }
             if (switchMaster.isChecked) {
                 val serviceIntent = Intent(this, OverlayService::class.java).apply {
                     action = OverlayService.ACTION_RESET_POSITION
@@ -955,8 +995,9 @@ class MainActivity : AppCompatActivity() {
                 val minDip = bydBridge.aux12vMinDipV
                 val dipStr = if (minDip > 0.0) String.format(" [%.1fV]", minDip) else ""
                 tv12v.text = if (v12 > 0.0) String.format("%.1f V%s", v12, dipStr) else "-- V"
-                tvVehicleModelBadge.text = bydBridge.detectedVehicleModel
+                refreshVehicleBadgeLabel()
                 updatePermissionStatusBadge()
+                updateLivePreviewBar()
             }
         }
         bydBridge.startListening()
@@ -1001,25 +1042,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSmartFeatureSwitches() {
-        val parent = switchBluetooth.parent as? android.widget.LinearLayout ?: return
+        val parent = switchBluetooth.parent as? LinearLayout ?: return
         val d = resources.displayMetrics.density
         val header = TextView(this).apply {
             text = "⚡ โหมดอัจฉริยะ & แจ้งเตือน (Smart Modes)"
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(android.graphics.Color.parseColor("#69F0AE"))
+            setTextColor(Color.parseColor("#69F0AE"))
             setPadding(0, (14f * d).toInt(), 0, (6f * d).toInt())
         }
         parent.addView(header)
 
-        fun addToggle(label: String, initial: Boolean, onSave: (Boolean) -> Unit) {
+        fun addToggle(label: String, getter: () -> Boolean, onSave: (Boolean) -> Unit) {
             val sw = SwitchCompat(this).apply {
                 text = label
-                isChecked = initial
-                setTextColor(android.graphics.Color.parseColor("#ECEFF1"))
+                isChecked = getter()
+                setTextColor(Color.parseColor("#ECEFF1"))
                 textSize = 14f
                 setPadding(0, (6f * d).toInt(), 0, (6f * d).toInt())
                 setOnCheckedChangeListener { _, isChecked ->
+                    if (isUpdatingUi) return@setOnCheckedChangeListener
                     onSave(isChecked)
                     if (switchMaster.isChecked && checkOverlayPermission()) {
                         val intent = Intent(this@MainActivity, OverlayService::class.java).apply {
@@ -1029,36 +1071,330 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            smartSwitchRefresher.add { sw.isChecked = getter() }
             parent.addView(sw)
         }
 
-        addToggle("⚡ โหมดชาร์จอัตโนมัติ (กำลังไฟ + เวลาถึง 80%/100%)", VehicleOverlayConfig.isShowChargingMode(this)) {
+        addToggle("⚡ โหมดชาร์จอัตโนมัติ (กำลังไฟ + เวลาถึง 80%/100%)", { VehicleOverlayConfig.isShowChargingMode(this) }) {
             VehicleOverlayConfig.setShowChargingMode(this, it)
         }
-        addToggle("🔴 เตือนระยะกันชนหน้า/หลัง (<= 30cm)", VehicleOverlayConfig.isShowRadarAlert(this)) {
+        addToggle("🔴 เตือนระยะกันชนหน้า/หลัง (<= 30cm)", { VehicleOverlayConfig.isShowRadarAlert(this) }) {
             VehicleOverlayConfig.setShowRadarAlert(this, it)
         }
-        addToggle("🛞 เตือนลมยางต่างกันซ้าย-ขวา (TPMS Delta)", VehicleOverlayConfig.isShowTpmsDeltaAlert(this)) {
+        addToggle("🛞 เตือนลมยางต่างกันซ้าย-ขวา (TPMS Delta)", { VehicleOverlayConfig.isShowTpmsDeltaAlert(this) }) {
             VehicleOverlayConfig.setShowTpmsDeltaAlert(this, it)
         }
-        addToggle("🌡️ แสดงผลต่างอุณหภูมิแบต (HV ΔT)", VehicleOverlayConfig.isShowHvDeltaT(this)) {
+        addToggle("🌡️ แสดงผลต่างอุณหภูมิแบต (HV ΔT)", { VehicleOverlayConfig.isShowHvDeltaT(this) }) {
             VehicleOverlayConfig.setShowHvDeltaT(this, it)
         }
-        addToggle("🖥️ แสดง CPU & อุณหภูมิ (CPU % / °C)", VehicleOverlayConfig.isShowCpu(this)) {
+        addToggle("🖥️ แสดง CPU & อุณหภูมิ (CPU % / °C)", { VehicleOverlayConfig.isShowCpu(this) }) {
             VehicleOverlayConfig.setShowCpu(this, it)
         }
-        addToggle("🧠 แสดงหน่วยความจำ (RAM %)", VehicleOverlayConfig.isShowRam(this)) {
+        addToggle("🧠 แสดงหน่วยความจำ (RAM %)", { VehicleOverlayConfig.isShowRam(this) }) {
             VehicleOverlayConfig.setShowRam(this, it)
         }
-        addToggle("📶 แสดงปริมาณเน็ต (Cellular / Wi-Fi)", VehicleOverlayConfig.isShowNet(this)) {
+        addToggle("📶 แสดงปริมาณเน็ต (Cellular / Wi-Fi)", { VehicleOverlayConfig.isShowNet(this) }) {
             VehicleOverlayConfig.setShowNet(this, it)
         }
-        addToggle("◀▶ แสดงไฟเลี้ยว ซ้าย-ขวา", VehicleOverlayConfig.isShowTurnSignals(this)) {
+        addToggle("◀▶ แสดงไฟเลี้ยว ซ้าย-ขวา", { VehicleOverlayConfig.isShowTurnSignals(this) }) {
             VehicleOverlayConfig.setShowTurnSignals(this, it)
         }
-        addToggle("💡 แสดงสถานะไฟหน้า / AUTO", VehicleOverlayConfig.isShowHeadlight(this)) {
+        addToggle("💡 แสดงสถานะไฟหน้า / AUTO", { VehicleOverlayConfig.isShowHeadlight(this) }) {
             VehicleOverlayConfig.setShowHeadlight(this, it)
         }
+    }
+
+    private fun setupQuickPresetsBar() {
+        val tabFields = findViewById<LinearLayout>(R.id.tab_container_fields) ?: return
+        val d = resources.displayMetrics.density
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (12 * d).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#141B26"))
+                cornerRadius = 12f * d
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#2640C4FF"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (12 * d).toInt()
+            }
+        }
+
+        val title = TextView(this).apply {
+            text = "⚡ เลือกชุดแสดงผลด่วน (1-Tap Presets)"
+            textSize = 13.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.parseColor("#40C4FF"))
+            setPadding(0, 0, 0, (8 * d).toInt())
+        }
+        card.addView(title)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        fun makePresetBtn(label: String, presetId: String, bgHex: String, toastName: String): MaterialButton {
+            return MaterialButton(this).apply {
+                text = label
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor(bgHex))
+                cornerRadius = (10 * d).toInt()
+                insetTop = 0
+                insetBottom = 0
+                layoutParams = LinearLayout.LayoutParams(0, (40 * d).toInt(), 1f).apply {
+                    marginEnd = (6 * d).toInt()
+                }
+                setOnClickListener {
+                    VehicleOverlayConfig.applyPreset(this@MainActivity, presetId)
+                    loadPreferences()
+                    notifyOverlayServiceConfigChanged()
+                    Toast.makeText(this@MainActivity, "ใช้ชุดแสดงผล $toastName แล้ว", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        row.addView(makePresetBtn("✨ Clean OEM", "clean_oem", "#1E3A5F", "Clean OEM"))
+        row.addView(makePresetBtn("⚡ Daily EV", "daily_ev", "#1B5E20", "Daily EV"))
+        val proBtn = makePresetBtn("🔬 BMS Pro", "bms_pro", "#4A148C", "BMS Pro").apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+        }
+        row.addView(proBtn)
+
+        card.addView(row)
+        tabFields.addView(card, 0)
+    }
+
+    private fun setupLockPositionSwitch() {
+        val parent = btnResetPos.parent as? LinearLayout ?: return
+        val resetIdx = parent.indexOfChild(btnResetPos)
+        if (resetIdx < 0) return
+        val d = resources.displayMetrics.density
+        val sw = SwitchCompat(this).apply {
+            text = "🔒 ล็อกตำแหน่งแถบ (ป้องกันเผลอลากขณะขับ)"
+            textSize = 14f
+            setTextColor(Color.parseColor("#ECEFF1"))
+            isChecked = VehicleOverlayConfig.isPositionLocked(this@MainActivity)
+            setPadding(0, (8 * d).toInt(), 0, (10 * d).toInt())
+            setOnCheckedChangeListener { _, isChecked ->
+                if (isUpdatingUi) return@setOnCheckedChangeListener
+                VehicleOverlayConfig.setPositionLocked(this@MainActivity, isChecked)
+                notifyOverlayServiceConfigChanged()
+                val msg = if (isChecked) "🔒 ล็อกตำแหน่งแถบแล้ว" else "🔓 ปลดล็อกแล้ว (ลากย้ายตำแหน่งได้)"
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+        switchLockPosition = sw
+        parent.addView(sw, resetIdx)
+    }
+
+    private fun setupSystemToolsSection() {
+        val tabSystem = findViewById<LinearLayout>(R.id.tab_container_system) ?: return
+        val d = resources.displayMetrics.density
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (14 * d).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#141B26"))
+                cornerRadius = 12f * d
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#26FFFFFF"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (12 * d).toInt()
+                bottomMargin = (12 * d).toInt()
+            }
+        }
+
+        val verName = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "2.1.0-beta"
+        } catch (_: Throwable) {
+            "2.1.0-beta"
+        }
+        val verCode = getAppVersionCode()
+
+        val tvHeader = TextView(this).apply {
+            text = "🚗 รุ่นรถ BYD & อัปเดตแอป (OTA)"
+            textSize = 14.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.parseColor("#40C4FF"))
+            setPadding(0, 0, 0, (4 * d).toInt())
+        }
+        val tvVersionInfo = TextView(this).apply {
+            text = "เวอร์ชันปัจจุบัน: v$verName (Build $verCode)"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#90A4AE"))
+            setPadding(0, 0, 0, (10 * d).toInt())
+        }
+
+        val btnModelPicker = MaterialButton(this).apply {
+            text = "🚗 เลือกรุ่นรถ BYD / ความจุแบต (kWh)"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1E3A5F"))
+            cornerRadius = (10 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * d).toInt()
+            }
+            setOnClickListener { showVehicleModelPickerDialog() }
+        }
+
+        val btnOta = MaterialButton(this).apply {
+            text = "🌐 เปิดหน้า GitHub เพื่ออัปเดตเวอร์ชันล่าสุด"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#00695C"))
+            cornerRadius = (10 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener {
+                try {
+                    val uri = Uri.Builder()
+                        .scheme("https")
+                        .authority("github.com")
+                        .appendPath("NongJuum")
+                        .appendPath("BYD-Maps-Battery-Overlay")
+                        .appendPath("releases")
+                        .build()
+                    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (e: Throwable) {
+                    Toast.makeText(this@MainActivity, "ไม่สามารถเปิดเบราว์เซอร์ได้: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        btnCheckOta = btnOta
+
+        card.addView(tvHeader)
+        card.addView(tvVersionInfo)
+        card.addView(btnModelPicker)
+        card.addView(btnOta)
+        tabSystem.addView(card)
+    }
+
+    private fun getAppVersionCode(): Long {
+        return try {
+            val pi = packageManager.getPackageInfo(packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode
+            else @Suppress("DEPRECATION") pi.versionCode.toLong()
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    private fun showVehicleModelPickerDialog() {
+        val presets = VehicleProfileManager.getLocalizedPresets(this)
+        val currentId = VehicleProfileManager.getSelectedPresetId(this)
+        val labels = presets.map { p ->
+            if (p.nominalBatteryKwh > 0.0) "${p.displayName} (${p.nominalBatteryKwh} kWh)"
+            else p.displayName
+        }.toTypedArray()
+        val checkedIndex = presets.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("🚗 เลือกรุ่นรถ BYD (Vehicle Profile)")
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val chosen = presets[which]
+                dialog.dismiss()
+                if (chosen.id == VehicleProfileManager.PRESET_CUSTOM) {
+                    showCustomVehicleDialog()
+                } else {
+                    VehicleProfileManager.saveProfile(
+                        this,
+                        chosen.id,
+                        VehicleProfileManager.getCustomModelName(this),
+                        VehicleProfileManager.getCustomBatteryKwh(this),
+                        VehicleProfileManager.getUserSohPercent(this)
+                    )
+                    refreshVehicleBadgeLabel()
+                    notifyOverlayServiceConfigChanged()
+                    Toast.makeText(this, "เลือกรุ่นรถ: ${chosen.displayName}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("ยกเลิก", null)
+            .show()
+    }
+
+    private fun showCustomVehicleDialog() {
+        val d = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (18 * d).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val etName = EditText(this).apply {
+            hint = "ชื่อรุ่นรถ เช่น BYD Dolphin"
+            setText(VehicleProfileManager.getCustomModelName(this@MainActivity))
+        }
+        val etKwh = EditText(this).apply {
+            hint = "ความจุแบตเตอรี่ (kWh) เช่น 50.25"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(VehicleProfileManager.getCustomBatteryKwh(this@MainActivity).toString())
+        }
+        val etSoh = EditText(this).apply {
+            hint = "สุขภาพแบต SOH (%) เช่น 100"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(VehicleProfileManager.getUserSohPercent(this@MainActivity).toString())
+        }
+        container.addView(etName)
+        container.addView(etKwh)
+        container.addView(etSoh)
+
+        AlertDialog.Builder(this)
+            .setTitle("กำหนดรุ่นรถและความจุแบตเอง")
+            .setView(container)
+            .setPositiveButton("บันทึก") { _, _ ->
+                val name = etName.text.toString().trim().ifEmpty { "Custom BYD EV" }
+                val kwh = etKwh.text.toString().toDoubleOrNull()?.coerceIn(10.0, 200.0) ?: 50.25
+                val soh = etSoh.text.toString().toDoubleOrNull()?.coerceIn(50.0, 100.0)?.toInt() ?: 100
+                VehicleProfileManager.saveProfile(this, VehicleProfileManager.PRESET_CUSTOM, name, kwh, soh)
+                refreshVehicleBadgeLabel()
+                notifyOverlayServiceConfigChanged()
+                Toast.makeText(this, "บันทึกโปรไฟล์รถ $name ($kwh kWh) แล้ว", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("ยกเลิก", null)
+            .show()
+    }
+
+    private fun refreshVehicleBadgeLabel() {
+        val selectedId = VehicleProfileManager.getSelectedPresetId(this)
+        val label = when (selectedId) {
+            VehicleProfileManager.PRESET_AUTO -> {
+                if (::bydBridge.isInitialized && bydBridge.detectedVehicleModel.isNotBlank()) {
+                    bydBridge.detectedVehicleModel
+                } else {
+                    "Auto OBD"
+                }
+            }
+            VehicleProfileManager.PRESET_CUSTOM -> {
+                "${VehicleProfileManager.getCustomModelName(this)} (${VehicleProfileManager.getCustomBatteryKwh(this)} kWh)"
+            }
+            else -> {
+                VehicleProfileManager.getLocalizedPresets(this)
+                    .firstOrNull { it.id == selectedId }?.displayName ?: selectedId
+            }
+        }
+        tvVehicleModelBadge.text = "$label ▾"
     }
 
     override fun onDestroy() {

@@ -49,6 +49,7 @@ object VehicleOverlayConfig {
     const val KEY_OVERLAY_ORIENTATION = "pref_overlay_orientation" // "horizontal" or "vertical"
     const val KEY_TEXT_COLOR_THEME = "pref_text_color_theme" // "white", "cyan", "emerald", "amber", "violet"
     const val KEY_BG_COLOR_THEME = "pref_bg_color_theme" // "black", "glass", "carbon", "midnight", "transparent"
+    const val KEY_POSITION_LOCKED = "pref_position_locked"
 
     private fun prefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -221,4 +222,112 @@ object VehicleOverlayConfig {
     fun isShowHvDeltaT(context: Context): Boolean = prefs(context).getBoolean("show_hv_delta_t", true)
     fun setShowHvDeltaT(context: Context, value: Boolean) = prefs(context).edit().putBoolean("show_hv_delta_t", value).apply()
 
+    fun isPositionLocked(context: Context): Boolean = prefs(context).getBoolean(KEY_POSITION_LOCKED, false)
+    fun setPositionLocked(context: Context, locked: Boolean) = prefs(context).edit().putBoolean(KEY_POSITION_LOCKED, locked).apply()
+
+    /**
+     * ใช้ Preset แบบ 1-Tap: "clean_oem", "daily_ev", หรือ "bms_pro"
+     */
+    fun applyPreset(context: Context, presetId: String) {
+        val ed = prefs(context).edit()
+        when (presetId) {
+            "clean_oem" -> {
+                ed.putBoolean(KEY_SHOW_SOC, true)
+                    .putBoolean(KEY_SHOW_REMAIN_KWH, false)
+                    .putBoolean(KEY_SHOW_REAL_RANGE, true)
+                    .putBoolean(KEY_SHOW_DASHBOARD_RANGE, false)
+                    .putBoolean(KEY_SHOW_HV_BATT_TEMP, true)
+                    .putBoolean(KEY_SHOW_CELL_VOLTAGE, false)
+                    .putBoolean(KEY_SHOW_BATTERY_SOH, false)
+                    .putBoolean(KEY_SHOW_12V, false)
+                    .putBoolean(KEY_SHOW_CONSUMPTION_50KM, false)
+                    .putBoolean(KEY_SHOW_INSTANT_POWER, false)
+                    .putBoolean(KEY_SHOW_OUTSIDE_TEMP, true)
+                    .putBoolean(KEY_SHOW_TPMS_PRESSURE, false)
+                    .putBoolean(KEY_SHOW_ODO, false)
+                    .putBoolean(KEY_SHOW_SPEED, false)
+                    .putBoolean(KEY_SHOW_GEAR, false)
+                    .putBoolean(KEY_SHOW_ACCEL, false)
+                    .putBoolean(KEY_SHOW_SIM, true)
+                    .putBoolean(KEY_SHOW_WIFI, true)
+                    .putBoolean(KEY_SHOW_GPS, true)
+                    .putBoolean(KEY_SHOW_CAMERA_DVR, true)
+                    .putBoolean(KEY_SHOW_BLUETOOTH, true)
+                    .putBoolean("show_charging_mode", true)
+                    .putBoolean("show_radar_alert", true)
+                    .putBoolean("show_tpms_delta_alert", false)
+                    .putBoolean("show_hv_delta_t", false)
+                    .putBoolean("show_cpu", false)
+                    .putBoolean("show_ram", false)
+                    .putBoolean("show_net", false)
+                    .putBoolean("show_turn_signals", true)
+                    .putBoolean("show_headlight", true)
+            }
+            "daily_ev" -> {
+                ed.putBoolean(KEY_SHOW_SOC, true)
+                    .putBoolean(KEY_SHOW_REMAIN_KWH, true)
+                    .putBoolean(KEY_SHOW_REAL_RANGE, true)
+                    .putBoolean(KEY_SHOW_DASHBOARD_RANGE, false)
+                    .putBoolean(KEY_SHOW_HV_BATT_TEMP, true)
+                    .putBoolean(KEY_SHOW_CELL_VOLTAGE, false)
+                    .putBoolean(KEY_SHOW_BATTERY_SOH, false)
+                    .putBoolean(KEY_SHOW_12V, true)
+                    .putBoolean(KEY_SHOW_CONSUMPTION_50KM, true)
+                    .putBoolean(KEY_SHOW_INSTANT_POWER, true)
+                    .putBoolean(KEY_SHOW_OUTSIDE_TEMP, true)
+                    .putBoolean(KEY_SHOW_TPMS_PRESSURE, true)
+                    .putBoolean(KEY_SHOW_ODO, false)
+                    .putBoolean(KEY_SHOW_SPEED, false)
+                    .putBoolean(KEY_SHOW_GEAR, false)
+                    .putBoolean(KEY_SHOW_ACCEL, false)
+                    .putBoolean(KEY_SHOW_SIM, true)
+                    .putBoolean(KEY_SHOW_WIFI, true)
+                    .putBoolean(KEY_SHOW_GPS, true)
+                    .putBoolean(KEY_SHOW_CAMERA_DVR, true)
+                    .putBoolean(KEY_SHOW_BLUETOOTH, true)
+                    .putBoolean("show_charging_mode", true)
+                    .putBoolean("show_radar_alert", true)
+                    .putBoolean("show_tpms_delta_alert", true)
+                    .putBoolean("show_hv_delta_t", true)
+                    .putBoolean("show_cpu", false)
+                    .putBoolean("show_ram", false)
+                    .putBoolean("show_net", false)
+                    .putBoolean("show_turn_signals", true)
+                    .putBoolean("show_headlight", true)
+            }
+            "bms_pro" -> {
+                ed.putBoolean(KEY_SHOW_SOC, true)
+                    .putBoolean(KEY_SHOW_REMAIN_KWH, true)
+                    .putBoolean(KEY_SHOW_REAL_RANGE, true)
+                    .putBoolean(KEY_SHOW_DASHBOARD_RANGE, true)
+                    .putBoolean(KEY_SHOW_HV_BATT_TEMP, true)
+                    .putBoolean(KEY_SHOW_CELL_VOLTAGE, true)
+                    .putBoolean(KEY_SHOW_BATTERY_SOH, true)
+                    .putBoolean(KEY_SHOW_12V, true)
+                    .putBoolean(KEY_SHOW_CONSUMPTION_50KM, true)
+                    .putBoolean(KEY_SHOW_INSTANT_POWER, true)
+                    .putBoolean(KEY_SHOW_OUTSIDE_TEMP, true)
+                    .putBoolean(KEY_SHOW_TPMS_PRESSURE, true)
+                    .putBoolean(KEY_SHOW_ODO, true)
+                    .putBoolean(KEY_SHOW_SPEED, true)
+                    .putBoolean(KEY_SHOW_GEAR, true)
+                    .putBoolean(KEY_SHOW_ACCEL, true)
+                    .putBoolean(KEY_SHOW_SIM, true)
+                    .putBoolean(KEY_SHOW_WIFI, true)
+                    .putBoolean(KEY_SHOW_GPS, true)
+                    .putBoolean(KEY_SHOW_CAMERA_DVR, true)
+                    .putBoolean(KEY_SHOW_BLUETOOTH, true)
+                    .putBoolean("show_charging_mode", true)
+                    .putBoolean("show_radar_alert", true)
+                    .putBoolean("show_tpms_delta_alert", true)
+                    .putBoolean("show_hv_delta_t", true)
+                    .putBoolean("show_cpu", true)
+                    .putBoolean("show_ram", true)
+                    .putBoolean("show_net", true)
+                    .putBoolean("show_turn_signals", true)
+                    .putBoolean("show_headlight", true)
+            }
+        }
+        ed.apply()
+    }
 }
